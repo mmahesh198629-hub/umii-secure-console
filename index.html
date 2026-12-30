@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>UMII Secure Console</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 16px;background:#f3f6fb;color:#172033;font-family:system-ui,sans-serif}
+main{max-width:520px;margin:24px auto;background:white;border:1px solid #dbe3ee;border-radius:16px;padding:22px}
+label{display:block;margin:16px 0 6px;font-weight:650}input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px}
+button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:9px;background:#087f5b;color:white;font-size:16px;font-weight:700}
+.secondary{background:#475569}.hidden{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:12px;border-radius:8px}
+.note{background:#fff7df;padding:12px;border-radius:9px;font-size:13px}
+</style></head><body><main>
+<h1>UMII Secure Console</h1><p>Sign in and collect public CoinDCX futures market data on demand.</p>
+<section id="login"><label>Email</label><input id="email" type="email" autocomplete="username">
+<label>Password</label><input id="password" type="password" autocomplete="current-password">
+<button id="loginBtn">Sign in</button></section>
+<section id="work" class="hidden"><p id="signed"></p>
+<label>CoinDCX futures pair</label><input id="pair" value="B-BTC_USDT">
+<button id="runBtn">Collect BTCUSDT market data</button>
+<button id="logoutBtn" class="secondary">Sign out</button></section>
+<p class="note">No trades are placed. Never share your password, access token, or secret keys.</p>
+<h3>Result</h3><pre id="result">Sign in with your UMII Authentication user.</pre>
+</main><script>
+"use strict";
+const PROJECT="https://ewboezcnkhqpvbmqxyix.supabase.co";
+const KEY="sb_publishable_Uh6vI7MSH9RnrO-vw96ZNg_7-KhO76L";
+let token=null;const el=id=>document.getElementById(id);
+const show=x=>el("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
+el("loginBtn").onclick=async()=>{
+ const email=el("email").value.trim(),password=el("password").value;
+ if(!email||!password){show("Enter email and password.");return}
+ el("loginBtn").disabled=true;show("Signing in…");
+ try{const r=await fetch(PROJECT+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY},body:JSON.stringify({email,password})});
+ const d=await r.json();if(!r.ok)throw new Error(d.msg||d.message||d.error_description||"Login failed");
+ token=d.access_token;if(!token)throw new Error("No access token returned.");
+ el("login").classList.add("hidden");el("work").classList.remove("hidden");el("signed").textContent="Signed in as "+(d.user?.email||email);el("password").value="";
+ show("Login successful. Ready to collect data.");
+ }catch(e){show("Login error: "+e.message)}finally{el("loginBtn").disabled=false}};
+el("runBtn").onclick=async()=>{
+ if(!token){show("Please sign in again.");return}const pair=el("pair").value.trim().toUpperCase();
+ if(!/^B-[A-Z0-9]+_[A-Z0-9]+$/.test(pair)){show("Use pair format B-BTC_USDT.");return}
+ el("runBtn").disabled=true;show("Collecting CoinDCX public futures data…");
+ try{const r=await fetch(PROJECT+"/functions/v1/umii-coindcx-ingest",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({pair,symbol:pair.slice(2).replace("_","/")})});
+ const d=await r.json();show({http_status:r.status,response:d});
+ }catch(e){show("Collector error: "+e.message)}finally{el("runBtn").disabled=false}};
+el("logoutBtn").onclick=()=>{token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
+</script></body></html>
