@@ -7,10 +7,10 @@
 main{max-width:520px;margin:24px auto;background:white;border:1px solid #dbe3ee;border-radius:16px;padding:22px}
 label{display:block;margin:16px 0 6px;font-weight:650}input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px}
 button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:9px;background:#087f5b;color:white;font-size:16px;font-weight:700}
-.secondary{background:#475569}.hidden{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:12px;border-radius:8px}
+button:disabled{opacity:.6}.secondary{background:#475569}.hidden{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:12px;border-radius:8px}
 .note{background:#fff7df;padding:12px;border-radius:9px;font-size:13px}
 </style></head><body><main>
-<h1>UMII Secure Console</h1><p>Sign in and collect public CoinDCX futures market data on demand.</p>
+<h1>UMII Secure Console</h1><p>Sign in and collect public crypto market data on demand.</p>
 <section id="login"><label>Email</label><input id="email" type="email" autocomplete="username">
 <label>Password</label><input id="password" type="password" autocomplete="current-password">
 <button id="loginBtn">Sign in</button></section>
@@ -20,8 +20,10 @@ button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:9px;backgr
 <button id="syncBtn">Sync Global Crypto Coin List</button>
 <button id="liquidityBtn">Screen Liquidity &amp; Spread</button>
 <button id="derivativesBtn">Collect Derivatives Intelligence (BTCUSDT)</button>
+<label>USDT perpetual symbol (Binance, Bybit, OKX)</label><input id="multiSymbol" value="BTC/USDT" autocomplete="off">
+<button id="multiBtn">Collect multi-exchange derivatives</button>
 <button id="logoutBtn" class="secondary">Sign out</button></section>
-<p class="note">No trades are placed. Never share your password, access token, or secret keys.</p>
+<p class="note">Research and paper-data collection only. No trades are placed. Never share your password, access token, or secret keys. Liquidations are not included in the multi-exchange REST collector.</p>
 <h3>Result</h3><pre id="result">Sign in with your UMII Authentication user.</pre>
 </main><script>
 "use strict";
@@ -64,5 +66,13 @@ el("derivativesBtn").onclick=async()=>{
  try{const r=await fetch(PROJECT+"/functions/v1/umii-derivatives-ingest",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({symbol:"BTC/USDT"})});
  const d=await r.json();show({http_status:r.status,response:d});
  }catch(e){show("Derivatives collection failed: "+e.message)}finally{el("derivativesBtn").disabled=false}};
+el("multiBtn").onclick=async()=>{
+ if(!token){show("Please sign in again.");return}
+ const symbol=el("multiSymbol").value.trim().toUpperCase();
+ if(!/^[A-Z0-9]{2,20}\/USDT$/.test(symbol)){show("Use a USDT perpetual symbol such as BTC/USDT.");return}
+ el("multiBtn").disabled=true;show("Collecting public derivatives from Binance, Bybit and OKX…");
+ try{const r=await fetch(PROJECT+"/functions/v1/umii-multi-derivatives-ingest",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({symbol})});
+ const d=await r.json();show({http_status:r.status,response:d});
+ }catch(e){show("Multi-exchange derivatives collection failed: "+e.message)}finally{el("multiBtn").disabled=false}};
 el("logoutBtn").onclick=()=>{token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
 </script></body></html>
