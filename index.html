@@ -9,6 +9,7 @@ label{display:block;margin:16px 0 6px;font-weight:650}input{width:100%;padding:1
 button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:9px;background:#087f5b;color:white;font-size:16px;font-weight:700}
 button:disabled{opacity:.6}.secondary{background:#475569}.hidden{display:none}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:12px;border-radius:8px}
 .note{background:#fff7df;padding:12px;border-radius:9px;font-size:13px}
+.hint{font-size:13px;color:#475569;margin:8px 0 0}
 </style></head><body><main>
 <h1>UMII Secure Console</h1><p>Sign in and collect public crypto market data on demand.</p>
 <section id="login"><label>Email</label><input id="email" type="email" autocomplete="username">
@@ -21,9 +22,10 @@ button:disabled{opacity:.6}.secondary{background:#475569}.hidden{display:none}pr
 <button id="liquidityBtn">Screen Liquidity &amp; Spread</button>
 <button id="derivativesBtn">Collect Derivatives Intelligence (BTCUSDT)</button>
 <label>USDT perpetual symbol (Binance, Bybit, OKX)</label><input id="multiSymbol" value="BTC/USDT" autocomplete="off">
-<button id="multiBtn">Collect multi-exchange derivatives</button>
+<button id="multiBtn">Collect multi-exchange derivatives + liquidation sample</button>
+<p class="hint">Collects derivatives metrics and checks public liquidation WebSocket streams for a short sample. Zero events in the sample does not mean no liquidations occurred outside that window.</p>
 <button id="logoutBtn" class="secondary">Sign out</button></section>
-<p class="note">Research and paper-data collection only. No trades are placed. Never share your password, access token, or secret keys. Liquidations are not included in the multi-exchange REST collector.</p>
+<p class="note">Research and paper-data collection only. No trades are placed. Never share your password, access token, or secret keys. Liquidation event sampling is best-effort and is not a continuous feed.</p>
 <h3>Result</h3><pre id="result">Sign in with your UMII Authentication user.</pre>
 </main><script>
 "use strict";
@@ -70,9 +72,9 @@ el("multiBtn").onclick=async()=>{
  if(!token){show("Please sign in again.");return}
  const symbol=el("multiSymbol").value.trim().toUpperCase();
  if(!/^[A-Z0-9]{2,20}\/USDT$/.test(symbol)){show("Use a USDT perpetual symbol such as BTC/USDT.");return}
- el("multiBtn").disabled=true;show("Collecting public derivatives from Binance, Bybit and OKX…");
+ el("multiBtn").disabled=true;show("Collecting derivatives and sampling public liquidation WebSocket streams. Please wait…");
  try{const r=await fetch(PROJECT+"/functions/v1/umii-multi-derivatives-ingest",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({symbol})});
  const d=await r.json();show({http_status:r.status,response:d});
- }catch(e){show("Multi-exchange derivatives collection failed: "+e.message)}finally{el("multiBtn").disabled=false}};
+ }catch(e){show("Multi-exchange collection failed: "+e.message)}finally{el("multiBtn").disabled=false}};
 el("logoutBtn").onclick=()=>{token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
 </script></body></html>
