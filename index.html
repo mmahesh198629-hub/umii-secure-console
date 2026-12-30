@@ -19,6 +19,7 @@ button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:9px;backgr
 <button id="runBtn">Collect BTCUSDT market data</button>
 <button id="syncBtn">Sync Global Crypto Coin List</button>
 <button id="liquidityBtn">Screen Liquidity &amp; Spread</button>
+<button id="derivativesBtn">Collect Derivatives Intelligence (BTCUSDT)</button>
 <button id="logoutBtn" class="secondary">Sign out</button></section>
 <p class="note">No trades are placed. Never share your password, access token, or secret keys.</p>
 <h3>Result</h3><pre id="result">Sign in with your UMII Authentication user.</pre>
@@ -57,5 +58,11 @@ el("liquidityBtn").onclick=async()=>{
  try{const r=await fetch(PROJECT+"/functions/v1/umii-liquidity-screen",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({})});
  const d=await r.json();show({http_status:r.status,response:d});
  }catch(e){show("Liquidity screening failed: "+e.message)}finally{el("liquidityBtn").disabled=false}};
+el("derivativesBtn").onclick=async()=>{
+ if(!token){show("Please sign in again.");return}
+ el("derivativesBtn").disabled=true;show("Collecting Binance public Futures OI, funding, long/short ratio and recent liquidation snapshot…");
+ try{const r=await fetch(PROJECT+"/functions/v1/umii-derivatives-ingest",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({symbol:"BTC/USDT"})});
+ const d=await r.json();show({http_status:r.status,response:d});
+ }catch(e){show("Derivatives collection failed: "+e.message)}finally{el("derivativesBtn").disabled=false}};
 el("logoutBtn").onclick=()=>{token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
 </script></body></html>
