@@ -24,6 +24,23 @@ button:disabled{opacity:.6}.secondary{background:#475569}.hidden{display:none}pr
 <label>USDT perpetual symbol (Binance, Bybit, OKX)</label><input id="multiSymbol" value="BTC/USDT" autocomplete="off">
 <button id="multiBtn">Collect Multi-Exchange Intelligence + Liquidation Sample</button>
 <p class="hint">Collects OI, funding, long/short and live prices across Binance, Bybit and OKX; compares exchanges and checks a short liquidation WebSocket sample. This is not a continuous liquidation feed.</p>
+<hr style="margin:24px 0;border:0;border-top:1px solid #dbe3ee">
+<h2>Paper Trading Lab</h2>
+<p class="note">SIMULATION ONLY — no real exchange orders or funds. Start/Stop controls the paper engine. Run Cycle processes the latest closed candle; scheduled automation is not enabled yet.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<div><label>Paper capital (USDT)</label><input id="paperCapital" type="number" min="100" step="100" value="10000"></div>
+<div><label>Risk per trade (%)</label><input id="paperRisk" type="number" min="0.1" max="1" step="0.1" value="0.5"></div>
+<div><label>Daily loss stop (%)</label><input id="paperDaily" type="number" min="0.5" max="5" step="0.5" value="2"></div>
+<div><label>Reward / Risk</label><input id="paperRR" type="number" min="1" max="4" step="0.5" value="2"></div>
+</div>
+<button id="savePaperBtn">Save Paper Risk Settings</button>
+<button id="paperStatusBtn">Refresh Paper Dashboard</button>
+<button id="backtestBtn">Run Historical Backtest</button>
+<button id="paperStartBtn">Start Paper Bot</button>
+<button id="paperCycleBtn">Run One Paper Bot Cycle</button>
+<button id="paperStopBtn" class="secondary">STOP PAPER BOT</button>
+<p class="hint">Strategy test: EMA 9/21 crossover, ATR-based stop-loss, risk-sized paper position and reward/risk target. Backtest is historical simulation, not a forecast.</p>
+<div id="paperStats" class="note">Paper bot status has not been loaded.</div>
 <button id="logoutBtn" class="secondary">Sign out</button></section>
 <p class="note">Research and paper-data collection only. No trades are placed. Never share your password, access token, or secret keys. Liquidation event sampling is best-effort and is not a continuous feed.</p>
 <h3>Result</h3><pre id="result">Sign in with your UMII Authentication user.</pre>
@@ -76,5 +93,12 @@ el("multiBtn").onclick=async()=>{
  try{const r=await fetch(PROJECT+"/functions/v1/umii-multi-derivatives-ingest",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({symbol})});
  const d=await r.json();show({http_status:r.status,response:d});
  }catch(e){show("Multi-exchange collection failed: "+e.message)}finally{el("multiBtn").disabled=false}};
+async function paperAction(action,extra={}){if(!token){show("Please sign in again.");return}const buttons=["savePaperBtn","paperStatusBtn","backtestBtn","paperStartBtn","paperCycleBtn","paperStopBtn"];buttons.forEach(id=>el(id).disabled=true);show("Working on "+action+"…");try{const r=await fetch(PROJECT+"/functions/v1/umii-paper-trading",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({action,...extra})});const d=await r.json();show({http_status:r.status,response:d});if(d.settings){el("paperCapital").value=d.settings.initial_capital;el("paperRisk").value=d.settings.risk_per_trade_pct;el("paperDaily").value=d.settings.max_daily_loss_pct;el("paperRR").value=d.settings.reward_risk;el("paperStats").textContent="Mode: PAPER | Bot: "+(d.settings.bot_enabled?"RUNNING":"STOPPED")+" | Symbol: "+d.settings.canonical_symbol+" | Timeframe: "+d.settings.timeframe+(d.stats?" | Open: "+d.stats.open+" | Closed: "+d.stats.closed+" | Win rate: "+d.stats.win_rate_pct.toFixed(1)+"% | Net PnL: "+d.stats.net_pnl.toFixed(2)+" USDT":"")}else if(d.summary)el("paperStats").textContent=JSON.stringify(d.summary,null,2);return d}catch(e){show("Paper engine error: "+e.message)}finally{buttons.forEach(id=>el(id).disabled=false)}}
+el("savePaperBtn").onclick=()=>paperAction("configure",{initial_capital:Number(el("paperCapital").value),risk_per_trade_pct:Number(el("paperRisk").value),max_daily_loss_pct:Number(el("paperDaily").value),reward_risk:Number(el("paperRR").value)});
+el("paperStatusBtn").onclick=()=>paperAction("status");
+el("backtestBtn").onclick=()=>paperAction("backtest");
+el("paperStartBtn").onclick=()=>paperAction("start");
+el("paperCycleBtn").onclick=()=>paperAction("paper_cycle");
+el("paperStopBtn").onclick=()=>paperAction("stop");
 el("logoutBtn").onclick=()=>{token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
 </script></body></html>
