@@ -17,6 +17,7 @@ button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:9px;backgr
 <section id="work" class="hidden"><p id="signed"></p>
 <label>CoinDCX futures pair</label><input id="pair" value="B-BTC_USDT">
 <button id="runBtn">Collect BTCUSDT market data</button>
+<button id="syncBtn">Sync Global Crypto Coin List</button>
 <button id="logoutBtn" class="secondary">Sign out</button></section>
 <p class="note">No trades are placed. Never share your password, access token, or secret keys.</p>
 <h3>Result</h3><pre id="result">Sign in with your UMII Authentication user.</pre>
@@ -43,5 +44,11 @@ el("runBtn").onclick=async()=>{
  try{const r=await fetch(PROJECT+"/functions/v1/umii-coindcx-ingest",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({pair,symbol:pair.slice(2).replace("_","/")})});
  const d=await r.json();show({http_status:r.status,response:d});
  }catch(e){show("Collector error: "+e.message)}finally{el("runBtn").disabled=false}};
+el("syncBtn").onclick=async()=>{
+ if(!token){show("Please sign in again.");return}
+ el("syncBtn").disabled=true;show("Reading public coin listings from Binance, OKX, Bybit and Kraken…");
+ try{const r=await fetch(PROJECT+"/functions/v1/umii-universe-sync",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+token},body:JSON.stringify({})});
+ const d=await r.json();show({http_status:r.status,response:d});
+ }catch(e){show("Universe sync failed: "+e.message)}finally{el("syncBtn").disabled=false}};
 el("logoutBtn").onclick=()=>{token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
 </script></body></html>
