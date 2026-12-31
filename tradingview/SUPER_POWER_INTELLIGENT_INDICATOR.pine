@@ -1,0 +1,132 @@
+//@version=6
+indicator("SUPER POWER INTELLIGENT INDICATOR", shorttitle="SPII", overlay=true, max_labels_count=100, max_lines_count=30)
+
+// SPII v1.0 — first-bar trend ignition with multi-timeframe confirmation.
+// Designed for BTCUSDT 15m charts. Signals are confirmed at candle close to avoid repainting.
+// Lower-timeframe context is sampled with request.security; external order-book/liquidation data
+// is not available inside Pine and must never be implied by these chart-only signals.
+
+groupTrend = "Trend ignition"
+fastLen = input.int(8, "Fast EMA", minval=2, group=groupTrend)
+slowLen = input.int(21, "Slow EMA", minval=3, group=groupTrend)
+baseLen = input.int(50, "Base EMA", minval=10, group=groupTrend)
+rangeLen = input.int(20, "Breakout lookback", minval=5, group=groupTrend)
+volLen = input.int(20, "Volume average", minval=5, group=groupTrend)
+volMin = input.float(1.15, "Minimum volume ratio", minval=0.5, step=0.05, group=groupTrend)
+adxLen = input.int(14, "ADX length", minval=5, group=groupTrend)
+adxMin = input.float(16.0, "Minimum ADX", minval=5, step=0.5, group=groupTrend)
+atrLen = input.int(14, "ATR length", minval=5, group=groupTrend)
+minBody = input.float(0.45, "Minimum candle body / range", minval=0.1, maxval=0.95, step=0.05, group=groupTrend)
+
+groupMTF = "Early confirmation"
+useMtf = input.bool(true, "Require 1m + 5m alignment", group=groupMTF)
+mtfFast = input.int(8, "MTF fast EMA", minval=2, group=groupMTF)
+mtfSlow = input.int(21, "MTF slow EMA", minval=3, group=groupMTF)
+
+groupZones = "Supply / demand and trap zones"
+zoneLen = input.int(50, "Zone lookback", minval=10, group=groupZones)
+showZones = input.bool(true, "Show nearest supply / demand levels", group=groupZones)
+showTraps = input.bool(true, "Show confirmed trap warnings", group=groupZones)
+trapWick = input.float(0.35, "Minimum rejection wick / range", minval=0.1, maxval=0.9, step=0.05, group=groupZones)
+
+groupDisplay = "Display"
+showEMAs = input.bool(true, "Show trend EMAs", group=groupDisplay)
+showPanel = input.bool(true, "Show compact status panel", group=groupDisplay)
+cooldown = input.int(8, "Minimum bars between same-direction signals", minval=1, group=groupDisplay)
+
+emaFast = ta.ema(close, fastLen)
+emaSlow = ta.ema(close, slowLen)
+emaBase = ta.ema(close, baseLen)
+atr = ta.atr(atrLen)
+[diPlus, diMinus, adx] = ta.dmi(adxLen, adxLen)
+volAvg = ta.sma(volume, volLen)
+volRatio = volAvg > 0 ? volume / volAvg : na
+barRange = math.max(high - low, syminfo.mintick)
+bodyRatio = math.abs(close - open) / barRange
+upperWickRatio = (high - math.max(open, close)) / barRange
+lowerWickRatio = (math.min(open, close) - low) / barRange
+
+// Use only levels from completed bars; current candle cannot move its own breakout threshold.
+priorHigh = ta.highest(high[1], rangeLen)
+priorLow = ta.lowest(low[1], rangeLen)
+supply = ta.highest(high[1], zoneLen)
+demand = ta.lowest(low[1], zoneLen)
+
+f_mtfBull() =>
+    ta.ema(close, mtfFast) > ta.ema(close, mtfSlow) and close > ta.ema(close, mtfFast)
+f_mtfBear() =>
+    ta.ema(close, mtfFast) < ta.ema(close, mtfSlow) and close < ta.ema(close, mtfFast)
+
+bull1 = request.security(syminfo.tickerid, "1", f_mtfBull(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+bear1 = request.security(syminfo.tickerid, "1", f_mtfBear(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+bull5 = request.security(syminfo.tickerid, "5", f_mtfBull(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+bear5 = request.security(syminfo.tickerid, "5", f_mtfBear(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+
+mtfBullOk = not useMtf or (bull1 and bull5)
+mtfBearOk = not useMtf or (bear1 and bear5)
+trendBull = emaFast > emaSlow and emaSlow > emaBase
+trendBear = emaFast < emaSlow and emaSlow < emaBase
+adxOk = adx >= adxMin and adx >= adx[1]
+volumeOk = not na(volRatio) and volRatio >= volMin
+bodyOk = bodyRatio >= minBody
+bullBreak = close > priorHigh and close > open
+bearBreak = close < priorLow and close < open
+
+// A trend ignition is one confirmed close through a prior range boundary, with aligned
+// micro-timeframes, directional structure, participation and trend-strength expansion.
+bullIgnition = barstate.isconfirmed and bullBreak and mtfBullOk and volumeOk and bodyOk and adxOk and diPlus > diMinus and close > emaFast
+bearIgnition = barstate.isconfirmed and bearBreak and mtfBearOk and volumeOk and bodyOk and adxOk and diMinus > diPlus and close < emaFast
+
+var int lastBuyBar = na
+var int lastSellBar = na
+buyAllowed = na(lastBuyBar) or bar_index - lastBuyBar >= cooldown
+sellAllowed = na(lastSellBar) or bar_index - lastSellBar >= cooldown
+buySignal = bullIgnition and buyAllowed
+sellSignal = bearIgnition and sellAllowed
+if buySignal
+    lastBuyBar := bar_index
+if sellSignal
+    lastSellBar := bar_index
+
+// Confirmed failed breakouts: wick crosses a prior level but candle closes back inside.
+sweepHigh = high > priorHigh and close < priorHigh and upperWickRatio >= trapWick
+sweepLow = low < priorLow and close > priorLow and lowerWickRatio >= trapWick
+trapSell = barstate.isconfirmed and showTraps and sweepHigh
+trapBuy = barstate.isconfirmed and showTraps and sweepLow
+
+// Regime classification: avoid pretending that a weak/ranging market is directional.
+emaCompression = math.abs(emaFast - emaSlow) / math.max(close, syminfo.mintick) < 0.0012
+sideways = adx < adxMin or (emaCompression and not bullIgnition and not bearIgnition)
+regime = sideways ? "SIDEWAYS" : trendBull and adxOk ? "UPTREND" : trendBear and adxOk ? "DOWNTREND" : "TRANSITION"
+decision = buySignal ? "BUY — TREND START" : sellSignal ? "SELL — TREND START" : trapSell ? "TRAP RISK — SELL SIDE" : trapBuy ? "TRAP RISK — BUY SIDE" : sideways ? "WAIT — SIDEWAYS" : "WAIT — CONFIRM"
+
+plot(showEMAs ? emaFast : na, "Fast EMA", color=color.new(color.teal, 0), linewidth=2)
+plot(showEMAs ? emaSlow : na, "Slow EMA", color=color.new(color.orange, 0), linewidth=2)
+plot(showEMAs ? emaBase : na, "Base EMA", color=color.new(color.blue, 35), linewidth=1)
+
+pSupply = plot(showZones ? supply : na, "Supply boundary", color=color.new(color.red, 25), style=plot.style_stepline, linewidth=1)
+pDemand = plot(showZones ? demand : na, "Demand boundary", color=color.new(color.aqua, 20), style=plot.style_stepline, linewidth=1)
+fill(pSupply, pDemand, color=showZones ? color.new(color.gray, 96) : na, title="Range between supply and demand")
+
+plotshape(buySignal, title="SPII BUY — first confirmed trend candle", text="BUY", style=shape.labelup, location=location.belowbar, color=color.rgb(0, 190, 110), textcolor=color.white, size=size.small)
+plotshape(sellSignal, title="SPII SELL — first confirmed trend candle", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.rgb(220, 35, 65), textcolor=color.white, size=size.small)
+plotshape(trapSell, title="Potential failed upside breakout", text="TRAP?", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.tiny)
+plotshape(trapBuy, title="Potential failed downside breakout", text="TRAP?", style=shape.labelup, location=location.belowbar, color=color.aqua, textcolor=color.black, size=size.tiny)
+
+var table panel = table.new(position.top_right, 2, 5, border_width=1)
+if barstate.islast and showPanel
+    table.cell(panel, 0, 0, "SPII v1.0", bgcolor=color.rgb(62, 35, 130), text_color=color.white)
+    table.cell(panel, 1, 0, regime, bgcolor=regime == "UPTREND" ? color.green : regime == "DOWNTREND" ? color.red : color.gray, text_color=color.white)
+    table.cell(panel, 0, 1, "Decision", text_color=color.white, bgcolor=color.rgb(45, 50, 62))
+    table.cell(panel, 1, 1, decision, text_color=color.white, bgcolor=buySignal ? color.green : sellSignal ? color.red : color.gray)
+    table.cell(panel, 0, 2, "ADX / Vol", text_color=color.white, bgcolor=color.rgb(45, 50, 62))
+    table.cell(panel, 1, 2, str.tostring(adx, "#.0") + " / " + str.tostring(volRatio, "#.00") + "x")
+    table.cell(panel, 0, 3, "1m / 5m", text_color=color.white, bgcolor=color.rgb(45, 50, 62))
+    table.cell(panel, 1, 3, (bull1 ? "1m UP" : bear1 ? "1m DOWN" : "1m MIX") + " · " + (bull5 ? "5m UP" : bear5 ? "5m DOWN" : "5m MIX"))
+    table.cell(panel, 0, 4, "Supply / Demand", text_color=color.white, bgcolor=color.rgb(45, 50, 62))
+    table.cell(panel, 1, 4, str.tostring(supply, format.mintick) + " / " + str.tostring(demand, format.mintick))
+
+alertcondition(buySignal, "SPII BUY — first confirmed trend candle", "SPII BUY: first confirmed bullish trend-ignition candle. Check risk and invalidation.")
+alertcondition(sellSignal, "SPII SELL — first confirmed trend candle", "SPII SELL: first confirmed bearish trend-ignition candle. Check risk and invalidation.")
+alertcondition(trapSell, "SPII potential upside trap", "SPII warning: price swept prior supply and closed back below it. Trap hypothesis only.")
+alertcondition(trapBuy, "SPII potential downside trap", "SPII warning: price swept prior demand and closed back above it. Trap hypothesis only.")
