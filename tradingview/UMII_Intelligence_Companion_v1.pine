@@ -1,125 +1,145 @@
 //@version=6
-indicator("UMII Intelligence Companion v1.2 — Regime & Trap Filter", shorttitle="UMII IC v1.2", overlay=true, max_labels_count=100)
+indicator("UMII Intelligence Companion v1.3 — Early Trend & Zones", shorttitle="UMII IC v1.3", overlay=true, max_labels_count=60, max_boxes_count=12)
 
-// This is a TradingView chart-data companion. It cannot see UMII server-side
-// order-book, cross-exchange OI/funding, liquidation or authenticated audit data.
+// Chart-only tool. It does NOT receive UMII backend order-book, OI, funding,
+// liquidation or cross-exchange data. Levels are chart-derived estimates.
 
-string G_MODE = "Signal mode"
-string mode = input.string("AUTO — trend + range + traps", "Operating mode", options=["AUTO — trend + range + traps", "TREND — continuation + reversal", "RANGE — top / bottom only", "TRAP — failed breakout only"], group=G_MODE)
-string G_MARKET = "Market regime"
-int fastLen = input.int(20, "Fast EMA", minval=5, maxval=100, group=G_MARKET)
-int slowLen = input.int(50, "Slow EMA", minval=20, maxval=200, group=G_MARKET)
-int adxLen = input.int(14, "ADX length", minval=5, maxval=50, group=G_MARKET)
-float trendAdxMin = input.float(20, "Trend ADX minimum", minval=10, maxval=40, step=0.5, group=G_MARKET)
-float rangeAdxMax = input.float(17, "Range ADX maximum", minval=8, maxval=30, step=0.5, group=G_MARKET)
-float rangeGapPct = input.float(0.25, "Max EMA gap for range (%)", minval=0.05, maxval=1, step=0.05, group=G_MARKET)
-string G_SETUP = "Setup confirmation"
-int rangeLookback = input.int(24, "Range / trap lookback", minval=10, maxval=100, group=G_SETUP)
-float wickMin = input.float(0.35, "First candle rejection wick", minval=0.2, maxval=0.8, step=0.05, group=G_SETUP)
-int volLen = input.int(20, "Volume average", minval=5, maxval=100, group=G_SETUP)
-float minVolRatio = input.float(0.80, "Minimum confirmation volume (x)", minval=0.3, maxval=3, step=0.05, group=G_SETUP)
-int cooldownBars = input.int(8, "Bars between same-direction signals", minval=0, maxval=50, group=G_SETUP)
-string G_RISK = "Risk filters"
-int atrLen = input.int(14, "ATR length", minval=5, group=G_RISK)
-float maxBarAtr = input.float(2.8, "Reject oversized confirmation candle (ATR)", minval=1.2, maxval=6, step=0.1, group=G_RISK)
-string G_VIEW = "Display"
-bool showEMAs = input.bool(true, "Show EMAs", group=G_VIEW)
-bool showDashboard = input.bool(true, "Show compact dashboard", group=G_VIEW)
-bool showSetup = input.bool(false, "Show first setup candle (extra markers)", group=G_VIEW)
+string G1 = "Core behaviour"
+string mode = input.string("AUTO", "Mode", options=["AUTO", "TREND ONLY", "TOP / BOTTOM", "TRAP WATCH"], group=G1)
+int fastLen = input.int(20, "Fast EMA", minval=5, group=G1)
+int slowLen = input.int(50, "Slow EMA", minval=20, group=G1)
+int adxLen = input.int(14, "ADX length", minval=5, group=G1)
+float adxFloor = input.float(18, "Minimum ADX for trend start", minval=8, maxval=40, step=0.5, group=G1)
+float volFloor = input.float(1.10, "Trend-start volume (x average)", minval=0.5, maxval=3, step=0.05, group=G1)
+int cooldown = input.int(12, "Minimum bars between any signals", minval=1, maxval=100, group=G1)
 
-float emaFast = ta.ema(close, fastLen)
-float emaSlow = ta.ema(close, slowLen)
-float atr = ta.atr(atrLen)
-float volAvg = ta.sma(volume, volLen)
+string G2 = "Supply / demand / trap zones"
+int zoneLookback = input.int(30, "Breakout / range lookback", minval=10, maxval=150, group=G2)
+int pivotLen = input.int(5, "Pivot confirmation length", minval=2, maxval=15, group=G2)
+float zoneAtr = input.float(0.35, "Zone thickness (ATR)", minval=0.1, maxval=1.5, step=0.05, group=G2)
+bool showZones = input.bool(true, "Show supply / demand / trap levels", group=G2)
+bool showSetup = input.bool(true, "Show first-candle early warnings", group=G2)
+
+string G3 = "Display"
+bool showEMAs = input.bool(true, "Show EMA trend context", group=G3)
+bool showPanel = input.bool(true, "Show compact status panel", group=G3)
+
+float emaF = ta.ema(close, fastLen)
+float emaS = ta.ema(close, slowLen)
+float atr = ta.atr(14)
+float volAvg = ta.sma(volume, 20)
 float volRatio = volAvg > 0 ? volume / volAvg : na
-[diPlus, diMinus, adx] = ta.dmi(adxLen, adxLen)
-float emaGapPct = close != 0 ? math.abs(emaFast - emaSlow) / close * 100 : na
-float emaSlopePct = close != 0 ? math.abs(emaFast - emaFast[5]) / close * 100 : na
+[diP, diM, adx] = ta.dmi(adxLen, adxLen)
+float priorHigh = ta.highest(high[1], zoneLookback)
+float priorLow = ta.lowest(low[1], zoneLookback)
+float emaGap = close != 0 ? math.abs(emaF - emaS) / close * 100 : na
+bool adxRising = adx > adx[1] and adx[1] >= adx[2]
+bool upBias = emaF > emaS and emaF > emaF[1] and diP > diM
+bool downBias = emaF < emaS and emaF < emaF[1] and diM > diP
+bool strongUpStart = barstate.isconfirmed and upBias and adx >= adxFloor and adxRising and close > priorHigh and close > open and volRatio >= volFloor
+bool strongDownStart = barstate.isconfirmed and downBias and adx >= adxFloor and adxRising and close < priorLow and close < open and volRatio >= volFloor
 
-bool rangeRegime = not na(adx) and adx <= rangeAdxMax and emaGapPct <= rangeGapPct and emaSlopePct < 0.20
-bool upTrend = not na(adx) and adx >= trendAdxMin and close > emaFast and emaFast > emaSlow and diPlus > diMinus
-bool downTrend = not na(adx) and adx >= trendAdxMin and close < emaFast and emaFast < emaSlow and diMinus > diPlus
-string regime = upTrend ? "UPTREND" : downTrend ? "DOWNTREND" : rangeRegime ? "SIDEWAYS" : "TRANSITION"
+// First-candle early warnings at recent extremes. They are WATCH levels,
+// not guaranteed tops/bottoms and are deliberately distinct from trend signals.
+float recentHigh = ta.highest(high[1], zoneLookback)
+float recentLow = ta.lowest(low[1], zoneLookback)
+float candleRange = math.max(high - low, syminfo.mintick)
+float upperWick = high - math.max(open, close)
+float lowerWick = math.min(open, close) - low
+bool topFirst = barstate.isconfirmed and high >= recentHigh and close < recentHigh and upperWick / candleRange >= 0.35
+bool bottomFirst = barstate.isconfirmed and low <= recentLow and close > recentLow and lowerWick / candleRange >= 0.35
 
-bool oversized = not na(atr) and high - low > atr * maxBarAtr
-bool volatilitySpike = not na(atr) and atr > ta.sma(atr, 30) * 2.8
-bool riskBlocked = oversized or volatilitySpike
+// Failed breakouts: price breaches a prior range edge but closes back inside.
+// The label is a trap WARNING on the first failed-breakout candle.
+bool bearTrapFirst = barstate.isconfirmed and high > priorHigh and close < priorHigh
+bool bullTrapFirst = barstate.isconfirmed and low < priorLow and close > priorLow
 
-// Range extremes use completed candles only; current candle is excluded.
-float rangeHigh = ta.highest(high[1], rangeLookback)
-float rangeLow = ta.lowest(low[1], rangeLookback)
-float barRange1 = math.max(high[1] - low[1], syminfo.mintick)
-float upperWick1 = high[1] - math.max(open[1], close[1])
-float lowerWick1 = math.min(open[1], close[1]) - low[1]
+// One trend-start signal per directional regime. Do not repeat every bar.
+var int activeTrend = 0
+var int lastSignalBar = na
+bool canSignal = na(lastSignalBar) or bar_index - lastSignalBar >= cooldown
+bool trendBuy = strongUpStart and activeTrend != 1 and canSignal and (mode == "AUTO" or mode == "TREND ONLY")
+bool trendSell = strongDownStart and activeTrend != -1 and canSignal and (mode == "AUTO" or mode == "TREND ONLY")
+if trendBuy
+    activeTrend := 1
+    lastSignalBar := bar_index
+if trendSell
+    activeTrend := -1
+    lastSignalBar := bar_index
+if activeTrend == 1 and close < emaS
+    activeTrend := 0
+if activeTrend == -1 and close > emaS
+    activeTrend := 0
 
-// First candle rejects the boundary. Second candle must confirm beyond the
-// first candle's opposite edge. This avoids signalling on the setup candle.
-bool topReject1 = high[1] >= rangeHigh and close[1] < rangeHigh and upperWick1 / barRange1 >= wickMin
-bool bottomReject1 = low[1] <= rangeLow and close[1] > rangeLow and lowerWick1 / barRange1 >= wickMin
-bool rangeSell2 = barstate.isconfirmed and topReject1 and close < low[1] and close < open and volRatio >= minVolRatio
-bool rangeBuy2 = barstate.isconfirmed and bottomReject1 and close > high[1] and close > open and volRatio >= minVolRatio
+bool topWarn = showSetup and topFirst and canSignal and (mode == "AUTO" or mode == "TOP / BOTTOM")
+bool bottomWarn = showSetup and bottomFirst and canSignal and (mode == "AUTO" or mode == "TOP / BOTTOM")
+bool trapSell = bearTrapFirst and canSignal and (mode == "AUTO" or mode == "TRAP WATCH")
+bool trapBuy = bullTrapFirst and canSignal and (mode == "AUTO" or mode == "TRAP WATCH")
+if topWarn or bottomWarn or trapSell or trapBuy
+    lastSignalBar := bar_index
 
-// Failed breakout / trap: prior candle pierced the range boundary but closed
-// back inside. Current candle confirms by breaking the rejection candle.
-bool failedUp1 = high[1] > rangeHigh[1] and close[1] < rangeHigh[1]
-bool failedDown1 = low[1] < rangeLow[1] and close[1] > rangeLow[1]
-bool trapSell2 = barstate.isconfirmed and failedUp1 and close < low[1] and close < open and volRatio >= minVolRatio
-bool trapBuy2 = barstate.isconfirmed and failedDown1 and close > high[1] and close > open and volRatio >= minVolRatio
+// Confirmed pivot supply/demand zones. One latest zone of each type is kept.
+float pH = ta.pivothigh(high, pivotLen, pivotLen)
+float pL = ta.pivotlow(low, pivotLen, pivotLen)
+var box supplyBox = na
+var box demandBox = na
+var float supplyTop = na
+var float supplyBottom = na
+var float demandTop = na
+var float demandBottom = na
+if not na(pH)
+    supplyTop := pH
+    supplyBottom := pH - atr[pivotLen] * zoneAtr
+    if not na(supplyBox)
+        box.delete(supplyBox)
+    if showZones
+        supplyBox := box.new(left=bar_index-pivotLen, top=supplyTop, right=bar_index+1, bottom=supplyBottom, extend=extend.right, bgcolor=color.new(color.red, 89), border_color=color.new(color.red, 35), border_style=line.style_dashed)
+if not na(pL)
+    demandBottom := pL
+    demandTop := pL + atr[pivotLen] * zoneAtr
+    if not na(demandBox)
+        box.delete(demandBox)
+    if showZones
+        demandBox := box.new(left=bar_index-pivotLen, top=demandTop, right=bar_index+1, bottom=demandBottom, extend=extend.right, bgcolor=color.new(color.teal, 88), border_color=color.new(color.teal, 30), border_style=line.style_dashed)
+if not showZones
+    if not na(supplyBox)
+        box.delete(supplyBox)
+        supplyBox := na
+    if not na(demandBox)
+        box.delete(demandBox)
+        demandBox := na
 
-// Trend continuation: an EMA pullback followed by a confirmed reclaim of the
-// previous candle high/low. This is separate from reversal-at-extreme logic.
-bool pullbackForBuy = low[1] <= emaFast[1] and close[1] > emaSlow[1]
-bool pullbackForSell = high[1] >= emaFast[1] and close[1] < emaSlow[1]
-bool trendBuy2 = barstate.isconfirmed and upTrend and pullbackForBuy and close > high[1] and close > open and volRatio >= minVolRatio
-bool trendSell2 = barstate.isconfirmed and downTrend and pullbackForSell and close < low[1] and close < open and volRatio >= minVolRatio
+// Dashed horizontal trap boundaries show the recent liquidity pool edges.
+plot(showZones ? priorHigh : na, "Upper liquidity / trap boundary", color=color.new(color.orange, 15), linewidth=1, style=plot.style_linebr)
+plot(showZones ? priorLow : na, "Lower liquidity / trap boundary", color=color.new(color.aqua, 15), linewidth=1, style=plot.style_linebr)
+plot(showEMAs ? emaF : na, "EMA fast", color=color.teal, linewidth=2)
+plot(showEMAs ? emaS : na, "EMA slow", color=color.orange, linewidth=2)
 
-bool allowTrend = mode == "AUTO — trend + range + traps" or mode == "TREND — continuation + reversal"
-bool allowRange = mode == "AUTO — trend + range + traps" or mode == "RANGE — top / bottom only"
-bool allowTrap = mode == "AUTO — trend + range + traps" or mode == "TRAP — failed breakout only"
-bool rawBuy = allowTrend and trendBuy2 or allowRange and rangeRegime and rangeBuy2 or allowTrap and trapBuy2
-bool rawSell = allowTrend and trendSell2 or allowRange and rangeRegime and rangeSell2 or allowTrap and trapSell2
+plotshape(trendBuy, title="Early uptrend start", text="TREND\nBUY", style=shape.labelup, location=location.belowbar, color=color.lime, textcolor=color.black, size=size.small)
+plotshape(trendSell, title="Early downtrend start", text="TREND\nSELL", style=shape.labeldown, location=location.abovebar, color=color.red, textcolor=color.white, size=size.small)
+plotshape(topWarn, title="Potential top first candle", text="TOP\nWATCH", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.tiny)
+plotshape(bottomWarn, title="Potential bottom first candle", text="BOTTOM\nWATCH", style=shape.labelup, location=location.belowbar, color=color.aqua, textcolor=color.black, size=size.tiny)
+plotshape(trapSell, title="Potential bearish trap", text="TRAP\nSELL", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.tiny)
+plotshape(trapBuy, title="Potential bullish trap", text="TRAP\nBUY", style=shape.labelup, location=location.belowbar, color=color.blue, textcolor=color.white, size=size.tiny)
 
-var int lastBuyBar = na
-var int lastSellBar = na
-bool buySignal = rawBuy and not riskBlocked and (na(lastBuyBar) or bar_index - lastBuyBar > cooldownBars)
-bool sellSignal = rawSell and not riskBlocked and (na(lastSellBar) or bar_index - lastSellBar > cooldownBars)
-if buySignal
-    lastBuyBar := bar_index
-if sellSignal
-    lastSellBar := bar_index
+var table panel = table.new(position.top_right, 2, 4, border_width=1)
+if barstate.islast and showPanel
+    string regime = upBias and adx >= adxFloor ? "UPTREND" : downBias and adx >= adxFloor ? "DOWNTREND" : adx < 18 and emaGap < 0.25 ? "SIDEWAYS" : "TRANSITION"
+    string decision = trendBuy ? "NEW TREND BUY" : trendSell ? "NEW TREND SELL" : topFirst ? "TOP WATCH" : bottomFirst ? "BOTTOM WATCH" : bearTrapFirst ? "BEAR TRAP WATCH" : bullTrapFirst ? "BULL TRAP WATCH" : "WAIT"
+    table.cell(panel, 0, 0, "UMII v1.3", bgcolor=color.navy, text_color=color.white)
+    table.cell(panel, 1, 0, regime, bgcolor=color.navy, text_color=color.white)
+    table.cell(panel, 0, 1, "Current state")
+    table.cell(panel, 1, 1, decision, bgcolor=color.gray, text_color=color.white)
+    table.cell(panel, 0, 2, "ADX / Vol")
+    table.cell(panel, 1, 2, str.tostring(adx, "#.0") + " / " + (na(volRatio) ? "n/a" : str.tostring(volRatio, "#.00") + "x"))
+    table.cell(panel, 0, 3, "Zones")
+    table.cell(panel, 1, 3, "Supply / Demand")
+if barstate.islast and not showPanel
+    table.clear(panel, 0, 0, 1, 3)
 
-bool trapBuySignal = buySignal and trapBuy2
-bool trapSellSignal = sellSignal and trapSell2
-bool rangeBuySignal = buySignal and rangeBuy2 and rangeRegime
-bool rangeSellSignal = sellSignal and rangeSell2 and rangeRegime
-
-plot(showEMAs ? emaFast : na, "Fast EMA", color=color.new(color.teal, 0), linewidth=2)
-plot(showEMAs ? emaSlow : na, "Slow EMA", color=color.new(color.orange, 0), linewidth=2)
-plotshape(buySignal and not trapBuySignal, title="Confirmed BUY — second candle", text="BUY", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), textcolor=color.black, size=size.small)
-plotshape(sellSignal and not trapSellSignal, title="Confirmed SELL — second candle", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), textcolor=color.white, size=size.small)
-plotshape(trapBuySignal, title="Bull trap failed breakdown", text="TRAP\nBUY", style=shape.labelup, location=location.belowbar, color=color.new(color.aqua, 0), textcolor=color.black, size=size.small)
-plotshape(trapSellSignal, title="Bear trap failed breakout", text="TRAP\nSELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.orange, 0), textcolor=color.black, size=size.small)
-plotshape(showSetup and topReject1, title="Top rejection setup — wait for confirmation", text="TOP?", style=shape.circle, location=location.abovebar, offset=-1, color=color.orange, size=size.tiny)
-plotshape(showSetup and bottomReject1, title="Bottom rejection setup — wait for confirmation", text="BOTTOM?", style=shape.circle, location=location.belowbar, offset=-1, color=color.aqua, size=size.tiny)
-
-var table dash = table.new(position.bottom_right, 2, 5, border_width=1)
-if barstate.islast and showDashboard
-    string state = riskBlocked ? "RISK BLOCK — WAIT" : trapBuySignal ? "TRAP BUY CONFIRMED" : trapSellSignal ? "TRAP SELL CONFIRMED" : buySignal ? "BUY CONFIRMED" : sellSignal ? "SELL CONFIRMED" : "WAIT / NO TRADE"
-    color stateColor = riskBlocked ? color.orange : buySignal ? color.green : sellSignal ? color.red : color.gray
-    table.cell(dash, 0, 0, "UMII v1.2", bgcolor=color.navy, text_color=color.white)
-    table.cell(dash, 1, 0, regime, bgcolor=color.navy, text_color=color.white)
-    table.cell(dash, 0, 1, "Decision")
-    table.cell(dash, 1, 1, state, bgcolor=stateColor, text_color=color.white)
-    table.cell(dash, 0, 2, "ADX / Vol")
-    table.cell(dash, 1, 2, str.tostring(adx, "#.0") + " / " + (na(volRatio) ? "n/a" : str.tostring(volRatio, "#.00") + "x"))
-    table.cell(dash, 0, 3, "EMA gap")
-    table.cell(dash, 1, 3, str.tostring(emaGapPct, "#.00") + "%")
-    table.cell(dash, 0, 4, "Mode")
-    table.cell(dash, 1, 4, mode)
-if barstate.islast and not showDashboard
-    table.clear(dash, 0, 0, 1, 4)
-
-alertcondition(buySignal, title="UMII BUY confirmed", message="UMII v1.2 BUY confirmed on second candle: {{ticker}} {{interval}}. Research only.")
-alertcondition(sellSignal, title="UMII SELL confirmed", message="UMII v1.2 SELL confirmed on second candle: {{ticker}} {{interval}}. Research only.")
-alertcondition(trapBuySignal, title="UMII bullish trap reversal", message="UMII v1.2 possible failed breakdown confirmed: {{ticker}} {{interval}}. Research only.")
-alertcondition(trapSellSignal, title="UMII bearish trap reversal", message="UMII v1.2 possible failed breakout confirmed: {{ticker}} {{interval}}. Research only.")
+alertcondition(trendBuy, title="UMII new uptrend — first signal candle", message="UMII: possible new uptrend on {{ticker}} {{interval}}. First closed breakout candle; verify risk.")
+alertcondition(trendSell, title="UMII new downtrend — first signal candle", message="UMII: possible new downtrend on {{ticker}} {{interval}}. First closed breakdown candle; verify risk.")
+alertcondition(topWarn, title="UMII potential top — first candle", message="UMII: potential top rejection first candle on {{ticker}} {{interval}}. Watch only.")
+alertcondition(bottomWarn, title="UMII potential bottom — first candle", message="UMII: potential bottom rejection first candle on {{ticker}} {{interval}}. Watch only.")
+alertcondition(trapSell, title="UMII potential bearish trap", message="UMII: price swept above recent range and closed back inside on {{ticker}} {{interval}}. Trap watch only.")
+alertcondition(trapBuy, title="UMII potential bullish trap", message="UMII: price swept below recent range and closed back inside on {{ticker}} {{interval}}. Trap watch only.")
