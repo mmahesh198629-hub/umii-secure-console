@@ -95,8 +95,8 @@ bool rangeSellSignal = sellSignal and rangeSell2 and rangeRegime
 
 plot(showEMAs ? emaFast : na, "Fast EMA", color=color.new(color.teal, 0), linewidth=2)
 plot(showEMAs ? emaSlow : na, "Slow EMA", color=color.new(color.orange, 0), linewidth=2)
-plotshape(buySignal, title="Confirmed BUY — second candle", text="BUY", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), textcolor=color.black, size=size.small)
-plotshape(sellSignal, title="Confirmed SELL — second candle", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), textcolor=color.white, size=size.small)
+plotshape(buySignal and not trapBuySignal, title="Confirmed BUY — second candle", text="BUY", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), textcolor=color.black, size=size.small)
+plotshape(sellSignal and not trapSellSignal, title="Confirmed SELL — second candle", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), textcolor=color.white, size=size.small)
 plotshape(trapBuySignal, title="Bull trap failed breakdown", text="TRAP\nBUY", style=shape.labelup, location=location.belowbar, color=color.new(color.aqua, 0), textcolor=color.black, size=size.small)
 plotshape(trapSellSignal, title="Bear trap failed breakout", text="TRAP\nSELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.orange, 0), textcolor=color.black, size=size.small)
 plotshape(showSetup and topReject1, title="Top rejection setup — wait for confirmation", text="TOP?", style=shape.circle, location=location.abovebar, offset=-1, color=color.orange, size=size.tiny)
