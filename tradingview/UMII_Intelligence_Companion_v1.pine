@@ -1,0 +1,106 @@
+//@version=6
+indicator("UMII Intelligence Companion v1.0", shorttitle="UMII IC v1", overlay=true, max_labels_count=300)
+
+// IMPORTANT: This Pine indicator analyses the chart symbol's own OHLCV data.
+// It does not receive UMII server-side Binance/Bybit/OKX order-book, OI,
+// funding or liquidation data. Those remain available in the UMII Console.
+
+string G_STRUCT = "Market structure"
+int swingLen = input.int(3, "Confirmed swing length", minval=2, maxval=10, group=G_STRUCT)
+string G_FLOW = "Volume and impulse"
+int volumeLen = input.int(20, "Volume average length", minval=5, group=G_FLOW)
+float volumeMult = input.float(1.5, "High-volume threshold", minval=1.0, step=0.1, group=G_FLOW)
+float impulsePct = input.float(0.8, "5-bar impulse threshold (%)", minval=0.2, step=0.1, group=G_FLOW)
+string G_RISK = "Risk filters"
+int atrLen = input.int(14, "ATR length", minval=5, group=G_RISK)
+float maxRangeAtr = input.float(2.5, "Block oversized candle (ATR)", minval=1.0, step=0.1, group=G_RISK)
+int minScore = input.int(65, "Minimum watch score", minval=50, maxval=95, group=G_RISK)
+string G_VIEW = "Display"
+bool showStructure = input.bool(true, "Show BOS / CHoCH", group=G_VIEW)
+bool showSweeps = input.bool(true, "Show liquidity sweeps", group=G_VIEW)
+bool showTrend = input.bool(true, "Show EMA 20 / 50 context", group=G_VIEW)
+bool showPanel = input.bool(true, "Show intelligence panel", group=G_VIEW)
+
+float ema20 = ta.ema(close, 20)
+float ema50 = ta.ema(close, 50)
+float atr = ta.atr(atrLen)
+float atrBase = ta.sma(atr, 20)
+float volBase = ta.sma(volume, volumeLen)
+float volRatio = volBase > 0 ? volume / volBase : na
+float rangeAtr = atr > 0 ? (high - low) / atr : na
+float impulse = close[5] != 0 ? math.abs(close / close[5] - 1.0) * 100.0 : na
+bool volumeOK = not na(volRatio) and volRatio >= volumeMult
+bool riskBlocked = (not na(rangeAtr) and rangeAtr > maxRangeAtr) or (not na(atrBase) and atrBase > 0 and atr / atrBase > 2.5)
+
+float pivotHigh = ta.pivothigh(high, swingLen, swingLen)
+float pivotLow = ta.pivotlow(low, swingLen, swingLen)
+var float lastHigh = na
+var float lastLow = na
+if not na(pivotHigh)
+    lastHigh := pivotHigh
+if not na(pivotLow)
+    lastLow := pivotLow
+
+bool bullBreak = not na(lastHigh) and ta.crossover(close, lastHigh)
+bool bearBreak = not na(lastLow) and ta.crossunder(close, lastLow)
+var int structureTrend = 0
+bool chochBull = bullBreak and structureTrend == -1
+bool chochBear = bearBreak and structureTrend == 1
+if bullBreak
+    structureTrend := 1
+if bearBreak
+    structureTrend := -1
+
+bool sweepHigh = not na(lastHigh) and high > lastHigh and close < lastHigh
+bool sweepLow = not na(lastLow) and low < lastLow and close > lastLow
+bool bullishContext = close > ema20 and ema20 > ema50
+bool bearishContext = close < ema20 and ema20 < ema50
+bool bullCandle = close > open
+bool bearCandle = close < open
+
+int longScore = (sweepLow ? 25 : 0) + (bullBreak ? 25 : 0) + (chochBull ? 10 : 0) + (bullishContext ? 10 : 0) + (volumeOK ? 15 : 0) + (bullCandle ? 5 : 0) + ((not na(impulse) and impulse >= impulsePct) ? 10 : 0)
+int shortScore = (sweepHigh ? 25 : 0) + (bearBreak ? 25 : 0) + (chochBear ? 10 : 0) + (bearishContext ? 10 : 0) + (volumeOK ? 15 : 0) + (bearCandle ? 5 : 0) + ((not na(impulse) and impulse >= impulsePct) ? 10 : 0)
+
+bool longWatch = barstate.isconfirmed and longScore >= minScore and (sweepLow or bullBreak or chochBull) and volumeOK and not riskBlocked
+bool shortWatch = barstate.isconfirmed and shortScore >= minScore and (sweepHigh or bearBreak or chochBear) and volumeOK and not riskBlocked
+
+plot(showTrend ? ema20 : na, "EMA 20 context", color=color.new(color.teal, 0), linewidth=1)
+plot(showTrend ? ema50 : na, "EMA 50 context", color=color.new(color.orange, 0), linewidth=1)
+plot(lastHigh, "Last confirmed swing high", color=color.new(color.red, 75), style=plot.style_stepline)
+plot(lastLow, "Last confirmed swing low", color=color.new(color.lime, 75), style=plot.style_stepline)
+
+plotshape(showStructure and bullBreak, title="Bullish BOS", text="BOS+", style=shape.labelup, location=location.belowbar, color=color.new(color.green, 0), textcolor=color.white, size=size.tiny)
+plotshape(showStructure and bearBreak, title="Bearish BOS", text="BOS-", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), textcolor=color.white, size=size.tiny)
+plotshape(showStructure and chochBull, title="Bullish CHoCH", text="CHoCH+", style=shape.labelup, location=location.belowbar, color=color.new(color.aqua, 0), textcolor=color.black, size=size.tiny)
+plotshape(showStructure and chochBear, title="Bearish CHoCH", text="CHoCH-", style=shape.labeldown, location=location.abovebar, color=color.new(color.fuchsia, 0), textcolor=color.white, size=size.tiny)
+plotshape(showSweeps and sweepHigh, title="High liquidity sweep / rejection", text="SWEEP H", style=shape.triangledown, location=location.abovebar, color=color.new(color.orange, 0), textcolor=color.white, size=size.tiny)
+plotshape(showSweeps and sweepLow, title="Low liquidity sweep / rejection", text="SWEEP L", style=shape.triangleup, location=location.belowbar, color=color.new(color.aqua, 0), textcolor=color.black, size=size.tiny)
+plotshape(longWatch, title="UMII bullish watch", text="UMII WATCH L", style=shape.labelup, location=location.belowbar, color=color.new(color.green, 0), textcolor=color.white, size=size.small)
+plotshape(shortWatch, title="UMII bearish watch", text="UMII WATCH S", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), textcolor=color.white, size=size.small)
+
+var table panel = table.new(position.top_right, 2, 7, border_width=1)
+if barstate.islast and showPanel
+    string stateText = riskBlocked ? "BLOCKED: volatility/range" : longWatch ? "BULLISH WATCH" : shortWatch ? "BEARISH WATCH" : "NO TRADE / WAIT"
+    color stateColor = riskBlocked ? color.orange : longWatch ? color.green : shortWatch ? color.red : color.gray
+    table.cell(panel, 0, 0, "UMII COMPANION", bgcolor=color.new(color.navy, 0), text_color=color.white)
+    table.cell(panel, 1, 0, "CHART DATA ONLY", bgcolor=color.new(color.navy, 0), text_color=color.white)
+    table.cell(panel, 0, 1, "State")
+    table.cell(panel, 1, 1, stateText, bgcolor=stateColor, text_color=color.white)
+    table.cell(panel, 0, 2, "Long score")
+    table.cell(panel, 1, 2, str.tostring(longScore) + " / 100")
+    table.cell(panel, 0, 3, "Short score")
+    table.cell(panel, 1, 3, str.tostring(shortScore) + " / 100")
+    table.cell(panel, 0, 4, "Volume ratio")
+    table.cell(panel, 1, 4, na(volRatio) ? "n/a" : str.tostring(volRatio, "#.##") + "x")
+    table.cell(panel, 0, 5, "5-bar move")
+    table.cell(panel, 1, 5, na(impulse) ? "n/a" : str.tostring(impulse, "#.##") + "%")
+    table.cell(panel, 0, 6, "Risk gate")
+    table.cell(panel, 1, 6, riskBlocked ? "BLOCK" : "No hard block")
+
+if not showPanel and barstate.islast
+    table.clear(panel, 0, 0, 1, 6)
+
+alertcondition(longWatch, title="UMII Bullish Watch", message="UMII Companion: bullish watch on {{ticker}} {{interval}}. Research only; confirm independently.")
+alertcondition(shortWatch, title="UMII Bearish Watch", message="UMII Companion: bearish watch on {{ticker}} {{interval}}. Research only; confirm independently.")
+alertcondition(sweepHigh, title="UMII High Liquidity Sweep", message="UMII Companion: possible high-side liquidity sweep on {{ticker}} {{interval}}.")
+alertcondition(sweepLow, title="UMII Low Liquidity Sweep", message="UMII Companion: possible low-side liquidity sweep on {{ticker}} {{interval}}.")
