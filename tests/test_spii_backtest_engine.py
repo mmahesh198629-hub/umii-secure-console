@@ -1,0 +1,55 @@
+import unittest
+
+from spii_backtest_engine import (
+    Position, atr, confirmed_pivots, ema, last_closed_htf_index,
+    resolve_barrier, round_trip_net_return, rma,
+)
+
+
+def bar(o, h, l, c, t=0):
+    return {"open": o, "high": h, "low": l, "close": c,
+            "volume": 10.0, "close_time_ms": t}
+
+
+class IndicatorPrimitiveTests(unittest.TestCase):
+    def test_ema_sma_seed_and_recurrence(self):
+        self.assertEqual(ema([1, 2, 3, 4], 3), [None, None, 2.0, 3.0])
+
+    def test_rma_wilder_recurrence(self):
+        self.assertEqual(rma([1, 2, 3, 4], 3), [None, None, 2.0, 8.0 / 3.0])
+
+    def test_atr_true_range_uses_previous_close(self):
+        bars = [bar(10, 12, 9, 11), bar(11, 15, 10, 14)]
+        self.assertEqual(atr(bars, 1), [3.0, 5.0])
+
+    def test_confirmed_pivot_not_available_before_right_bars(self):
+        bars = [
+            bar(5, 6, 4, 5), bar(5, 8, 4, 6), bar(6, 10, 5, 9),
+            bar(9, 7, 6, 7), bar(7, 6, 3, 4),
+        ]
+        highs, lows = confirmed_pivots(bars, left=2, right=2)
+        self.assertEqual(highs, [(4, 2, 10)])
+        self.assertEqual(lows, [])
+
+    def test_htf_mapping_uses_only_closed_candles(self):
+        htf = [{"close_time_ms": 300}, {"close_time_ms": 600}]
+        self.assertEqual(last_closed_htf_index(htf, 299), None)
+        self.assertEqual(last_closed_htf_index(htf, 300), 0)
+        self.assertEqual(last_closed_htf_index(htf, 599), 0)
+        self.assertEqual(last_closed_htf_index(htf, 600), 1)
+
+    def test_stop_wins_when_both_barriers_hit(self):
+        p = Position("long", 0, 100, 95, 110)
+        self.assertEqual(resolve_barrier(p, bar(100, 112, 94, 105)), (95, "stop"))
+
+    def test_target_exit_when_stop_not_hit(self):
+        p = Position("short", 0, 100, 105, 90)
+        self.assertEqual(resolve_barrier(p, bar(100, 103, 88, 92)), (90, "target"))
+
+    def test_round_trip_cost_reduces_return(self):
+        self.assertLess(round_trip_net_return(100, 110, "long", 10),
+                        round_trip_net_return(100, 110, "long", 0))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
