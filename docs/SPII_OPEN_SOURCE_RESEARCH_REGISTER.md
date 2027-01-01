@@ -144,3 +144,12 @@ Acceptance status: IMPLEMENTED; STATIC CHECKS PASSED; TRADINGVIEW COMPILE PENDIN
 - Supertrend + UT-style draft filters: PR #3, OFF by default; TradingView compile and backtest pending.
 - No 95% win-rate or profitability claim.
 - Existing EMA 9/21 + ATR Paper Bot unchanged; no live trading.
+
+
+### Follow-up validation hardening — 2027-01-01
+- Corrected stored pivot age to use the actual swing-origin bar (bar_index - pivotLen) rather than the later confirmation bar. This makes the configured age/expiry window measure the age of the pivot itself.
+- Added deterministic unit tests at tests/test_spii_liquidity_pool_ranking.py for equal-high and equal-low clusters, expiry, wrong-side filtering, minimum touches, touch-count priority, and nearest-candidate tie-breaking.
+- Executed the 7 deterministic tests in the Python test runner: 7 passed, 0 failed.
+- These tests validate a reference model of the ranking semantics; they do not execute Pine Script and are not a historical BTCUSDT backtest.
+- Re-fetched the committed Pine source and confirmed both high/low pivot arrays now store bar_index-pivotLen.
+- TradingView compile/replay and historical strategy backtest remain pending. No Actions run was found for the experimental branch commits; the repository Pages workflow is not a Pine compiler or backtest.
