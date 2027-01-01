@@ -23,3 +23,15 @@ UMII Secure Market Intelligence Console
 - If resampling fails or remains unaligned, the comparison stays unusable; the gate is not bypassed.
 - Verification request 155 (2027-01-01 07:46:34 UTC): HTTP 200, all three derivatives providers stored successfully; initial skew 5,412 ms triggered the resample; resample accepted; final skew 3,495 ms; price comparison aligned=true; strict gate_usable=true; 6/6 freshness self-tests passed; cross-exchange analysis stored as row 668. Funding comparison was comparable; raw OI was deliberately not combined because provider units differ.
 - This is a bounded refresh during ingestion, not a continuous feed. No orders were placed.
+
+
+## End-to-end scheduler verification after cross-exchange alignment update
+
+- Manual scheduler verification Request 156 (2027-01-01 07:46:55 UTC) returned HTTP 200 and `ok=true`.
+- Data-quality audit: HEALTHY and signal_eligible=true.
+- Intelligence observation 1218: WATCH_SHORT, POTENTIAL_ABSORPTION, confidence 52, data quality usable.
+- Paper Engine correctly returned NO_TRADE because pattern approval, directional structure confirmation, second-observation confirmation, hard-risk and confidence gates were not satisfied. Outcome audit ok=true; live_orders=0; live_trading_enabled=false.
+- The next scheduled scheduler execution Request 157 (07:47:04 UTC) also returned HTTP 200 and ok=true, creating observation 1219 with the same cautious NO_TRADE outcome and successful outcome audit.
+- Cron Job 6 remained active and the latest eight recorded executions (07:26 through 07:47 UTC) all reported succeeded.
+- Observation 1219 is the latest verified observation at the time of this check.
+- This confirms the scheduler -> audit -> intelligence -> paper decision -> outcome audit path. It does not establish predictive profitability, always-on WebSocket coverage, or live-trading readiness.
