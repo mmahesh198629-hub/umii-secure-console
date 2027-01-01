@@ -68,7 +68,8 @@ string mtfText="1m "+(b1==1?"UP":b1==-1?"DOWN":"FLAT")+" | 5m "+(b5==1?"UP":b5==
 
 // Confirmed swing levels.
 float ph=ta.pivothigh(high,pivotLen,pivotLen), pl=ta.pivotlow(low,pivotLen,pivotLen)
-var float resistance=na, support=na
+var float resistance=na
+var float support=na
 if not na(ph)
     resistance:=ph
 if not na(pl)
@@ -129,9 +130,16 @@ string spikeDir=close>open?"UP":close<open?"DOWN":"MIXED"
 // Trap is printed only after sweep -> separate-bar retest -> separate-bar follow-through.
 bool sweepTop=barstate.isconfirmed and not na(resistance) and high>resistance and close<resistance and upW>=wickMin and vRatio>=trapVol
 bool sweepBottom=barstate.isconfirmed and not na(support) and low<support and close>support and dnW>=wickMin and vRatio>=trapVol
-var int topStage=0, bottomStage=0
-var int topBar=na, bottomBar=na, topRetestBar=na, bottomRetestBar=na
-var float topLevel=na, bottomLevel=na, topLow=na, bottomHigh=na
+var int topStage=0
+var int bottomStage=0
+var int topBar=na
+var int bottomBar=na
+var int topRetestBar=na
+var int bottomRetestBar=na
+var float topLevel=na
+var float bottomLevel=na
+var float topLow=na
+var float bottomHigh=na
 var int lastTrap=na
 if sweepTop and topStage==0 and bottomStage==0
     topStage:=1
@@ -180,10 +188,16 @@ if bottomStage!=0 and bar_index-bottomBar>trapWindow
     bottomHigh:=na
 
 // Double top / bottom: two confirmed similar pivots, then neckline break.
-var float prevPH=na, prevPL=na, lowBetween=na, highBetween=na
-var float topNeck=na, bottomNeck=na
-var bool topPending=false, bottomPending=false
-var int topPatternBar=na, bottomPatternBar=na
+var float prevPH=na
+var float prevPL=na
+var float lowBetween=na
+var float highBetween=na
+var float topNeck=na
+var float bottomNeck=na
+var bool topPending=false
+var bool bottomPending=false
+var int topPatternBar=na
+var int bottomPatternBar=na
 if not na(ph)
     if not na(prevPH) and math.abs(ph-prevPH)<=atr[pivotLen]*0.6 and not na(lowBetween)
         topNeck:=lowBetween
