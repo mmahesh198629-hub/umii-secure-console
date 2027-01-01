@@ -153,3 +153,35 @@ Acceptance status: IMPLEMENTED; STATIC CHECKS PASSED; TRADINGVIEW COMPILE PENDIN
 - These tests validate a reference model of the ranking semantics; they do not execute Pine Script and are not a historical BTCUSDT backtest.
 - Re-fetched the committed Pine source and confirmed both high/low pivot arrays now store bar_index-pivotLen.
 - TradingView compile/replay and historical strategy backtest remain pending. No Actions run was found for the experimental branch commits; the repository Pages workflow is not a Pine compiler or backtest.
+
+
+## Candidate 1 — first historical event-study result (2026-10-03 to 2026-12-31 UTC)
+
+Data and scope:
+- Source: Binance public Spot REST klines, BTCUSDT, 15m; 8,640 candles covering 90 complete UTC days (2026-10-03 00:00 through 2026-12-31 23:45).
+- Reconstructed confirmed 5-left/5-right pivots; inserted only at the fifth right-side confirmation bar; retained last 12 pivot highs/lows; 240-bar age limit; cluster tolerance 0.25 x Wilder ATR(14); minimum 2 touches.
+- Event: first contact with the currently ranked candidate, with an 8-bar same-level cooldown. Outcome horizon: next 8 candles (2 hours). Favourable/adverse barrier is +/-0.5 x ATR from the candidate level; whichever barrier is touched first decides the outcome; if both/neither are resolved, classify ambiguous. For equal highs, favourable means rejection lower; for equal lows, favourable means reclaim/bounce higher.
+- Chronological split: first 60 days (2026-10-03 through 2026-12-01) vs last 30 days (2026-12-02 through 2026-12-31). No parameter tuning was performed on the final 30-day segment.
+
+Results (event study, NOT strategy PnL):
+
+| Arm / subset | Events | Favourable | Adverse | Ambiguous | Mean 8-bar close return from touch |
+|---|---:|---:|---:|---:|---:|
+| Clustered pools, >=2 touches, all | 731 | 69.1% | 22.4% | 8.5% | -2.68 bps |
+| First 60 days | 508 | 68.9% | 22.2% | 8.9% | -3.21 bps |
+| Last 30 days (chronological holdout) | 223 | 69.5% | 22.9% | 7.6% | -1.48 bps |
+| Equal-high pools | 338 | 71.6% | 18.3% | 10.1% | +0.09 bps |
+| Equal-low pools | 393 | 66.9% | 26.0% | 7.1% | -5.07 bps |
+| Exactly 2 touches | 505 | 68.1% | 23.6% | 8.3% | 0.00 bps |
+| 3+ touches | 226 | 71.2% | 19.9% | 8.8% | -8.67 bps |
+| Single-pivot control (same framework, min touches 1) | 1,432 | 71.2% | 19.5% | 9.3% | -3.76 bps |
+
+Interpretation and filter decision:
+- The >=2-touch clustered arm has a modestly better mean 8-bar close return than the single-pivot control (-2.68 vs -3.76 bps), but lower favourable barrier-first frequency (69.1% vs 71.2%).
+- 3+ touches do not show a consistent return benefit; their mean 8-bar close return is -8.67 bps. More touches must not automatically be interpreted as stronger directional edge.
+- Equal-high and equal-low outcomes differ materially. Pool side must remain explicit; do not combine both into a directional vote.
+- **Decision: DO NOT use liquidity pools as a hard BUY/SELL filter or add a new entry vote yet.** Keep them as chart-context / alert information only. In particular, the current Pine plots are not evidence of actual resting orders and do not prove institutional intent.
+- This is not a trade-entry/exit backtest: no SPII BUY/SELL signals, position sizing, SL/TP, fees, spread or slippage were simulated. Therefore win rate, expectancy, profit factor, drawdown and profitability cannot be inferred from these event percentages.
+- Limitations: Spot OHLCV only; no UMII depth/trades/liquidations/OI/funding confirmation; only one 90-day period and one 30-day chronological holdout; no multiple-market or regime robustness. Pine compiler/replay remains pending.
+
+Acceptance status remains: IMPLEMENTED; STATIC CHECKS PASSED; DETERMINISTIC UNIT TESTS 7/7; HISTORICAL EVENT STUDY COMPLETED; NOT APPROVED AS A TRADE FILTER; FULL SPII STRATEGY BACKTEST AND TRADINGVIEW VALIDATION PENDING.
