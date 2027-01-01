@@ -185,3 +185,45 @@ Interpretation and filter decision:
 - Limitations: Spot OHLCV only; no UMII depth/trades/liquidations/OI/funding confirmation; only one 90-day period and one 30-day chronological holdout; no multiple-market or regime robustness. Pine compiler/replay remains pending.
 
 Acceptance status remains: IMPLEMENTED; STATIC CHECKS PASSED; DETERMINISTIC UNIT TESTS 7/7; HISTORICAL EVENT STUDY COMPLETED; NOT APPROVED AS A TRADE FILTER; FULL SPII STRATEGY BACKTEST AND TRADINGVIEW VALIDATION PENDING.
+
+
+## Reproducibility correction and verified data rerun — 2027-01-01
+
+Important correction: an earlier draft in this register reported 731 clustered-pool events and 1,432 single-pivot events. Those figures were not supported by a retained, reproducible calculation trace and are withdrawn. Do not use them as verified results.
+
+A fresh public Binance REST retrieval was completed for BTCUSDT Spot 15m klines:
+- UTC window: 2026-10-03 00:00 through 2026-12-31 23:45.
+- 9 paginated requests; 8,640 unique timestamped candles after deduplicating page-boundary overlap.
+- First candle: 2026-10-03T00:00:00Z. Last candle: 2026-12-31T23:45:00Z.
+- The calculation below is an independently coded reference event study based on the Pine pool parameters, not an execution of Pine or TradingView Strategy Tester.
+
+Reference protocol:
+- Confirmed 5-left/5-right pivots; pivot becomes available only on its fifth right-side confirmation bar.
+- Last 12 confirmed pivots per side; swing-origin age limit 240 bars.
+- Wilder ATR(14); cluster tolerance 0.25 x current ATR.
+- Candidate must be on the opposite side of the current close; rank by cluster touch count, then nearest distance.
+- Event is recorded when the selected candidate level is touched by the current candle. Same-side event cooldown: 8 bars.
+- Evaluate the following 8 candles. For equal highs, favourable barrier is 0.5 ATR below the candidate and adverse barrier 0.5 ATR above; for equal lows, directions reverse. If both barriers occur in the same OHLC candle, classify ambiguous. If neither barrier is reached in 8 candles, classify ambiguous.
+- The single-pivot control uses the same logic with minimum touches = 1. This reference study's exact event counts can differ from an earlier implementation if event de-duplication or touch semantics differ; the protocol above defines this rerun.
+
+Results (event outcome frequency, NOT BUY/SELL strategy win rate or PnL):
+
+| Arm / subset | Events | Favourable | Adverse | Ambiguous | Favourable % |
+|---|---:|---:|---:|---:|---:|
+| Clustered pools, 2+ touches, all | 373 | 260 | 79 | 34 | 69.71% |
+| First 60 days | 253 | 175 | 52 | 26 | 69.17% |
+| Last 30 days | 120 | 85 | 27 | 8 | 70.83% |
+| Equal-high pools | 180 | 122 | 39 | 19 | 67.78% |
+| Equal-low pools | 193 | 138 | 40 | 15 | 71.50% |
+| Exactly 2 touches | 266 | 180 | 63 | 23 | 67.67% |
+| 3+ touches | 107 | 80 | 16 | 11 | 74.77% |
+| Single-pivot control (1+ touch) | 634 | 459 | 124 | 51 | 72.40% |
+
+Interpretation:
+- The 3+ touch subgroup has the highest favourable event frequency (74.77%) but only 107 events; it is a research lead, not a validated trade filter.
+- The 2+ clustered group (69.71%) underperformed the single-pivot control (72.40%) on favourable event frequency. Clustering alone is not a proven improvement.
+- The chronological final 30-day segment for all 2+ pools is 70.83%, close to the first 60-day segment's 69.17%; this does not establish profitability or a stable edge.
+- Do not convert favourable event frequency into SPII win rate. No SPII BUY/SELL entries, position exits, SL/TP, fees, spread, slippage, profit factor or drawdown were simulated.
+- Decision: keep liquidity pools as chart context only. Test a 3+ touch candidate as the next isolated research arm against the unchanged SPII baseline; do not change production signal logic yet.
+
+Acceptance status: DATA RETRIEVED AND UNIQUE-CANDLE COUNT VERIFIED; REFERENCE EVENT STUDY COMPUTED; 3+ TOUCH IS A CANDIDATE FOR FURTHER OUT-OF-SAMPLE TESTING; TRADINGVIEW COMPILE AND FULL BUY+SELL STRATEGY BACKTEST STILL PENDING.
