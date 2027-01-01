@@ -69,7 +69,7 @@ f_bias(int fastN, int slowN) =>
 int bias1m = request.security(syminfo.tickerid, "1", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
 int bias5m = request.security(syminfo.tickerid, "5", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
 int bias15m = request.security(syminfo.tickerid, "15", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-int bias1s = request.security(syminfo.tickerid, "1S", f_bias(5, 13), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off, ignore_invalid_timeframe=true)
+int bias1s = request.security(syminfo.tickerid, "1S", f_bias(5, 13), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
 int bias5s = request.security(syminfo.tickerid, "5S", f_bias(5, 13), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off, ignore_invalid_timeframe=true)
 bool mtfBuy = not useMtf or (bias1m == 1 and bias5m == 1 and bias15m == 1)
 bool mtfSell = not useMtf or (bias1m == -1 and bias5m == -1 and bias15m == -1)
