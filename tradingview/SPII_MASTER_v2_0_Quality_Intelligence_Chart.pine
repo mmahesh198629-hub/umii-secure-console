@@ -42,6 +42,15 @@ bool showEma=input.bool(true,"Show EMAs",group=F)
 bool showLevels=input.bool(true,"Show support / resistance",group=F)
 int maxLabels=input.int(8,"Maximum recent event labels",minval=3,maxval=20,group=F)
 
+string G="7. Experimental confirmations (OFF by default)"
+bool useSupertrendFilter=input.bool(false,"Require Supertrend direction",group=G)
+int stAtrLen=input.int(10,"Supertrend ATR length",minval=2,maxval=50,group=G)
+float stFactor=input.float(3.0,"Supertrend factor",minval=1,maxval=6,step=0.1,group=G)
+bool useUtBotFilter=input.bool(false,"Require UT-style ATR trailing stop",group=G)
+int utAtrLen=input.int(10,"UT-style ATR length",minval=2,maxval=50,group=G)
+float utKey=input.float(1.0,"UT-style ATR key value",minval=0.5,maxval=5,step=0.1,group=G)
+bool showConfirmLines=input.bool(false,"Show Supertrend / UT stop lines",group=G)
+
 float ef=ta.ema(close,fastLen), em=ta.ema(close,midLen), ej=ta.ema(close,majorLen)
 [dp,dm,adx]=ta.dmi(dmiLen,dmiLen)
 float atr=ta.atr(14), atrAvg=ta.sma(atr,50)
@@ -51,6 +60,20 @@ float span=math.max(high-low,syminfo.mintick)
 float body=math.abs(close-open)/span
 float upW=(high-math.max(open,close))/span
 float dnW=(math.min(open,close)-low)/span
+
+// Experimental confirmation layer. Supertrend and UT-style stop both use ATR,
+// so their agreement is correlated evidence, not two independent confirmations.
+[stLine,stDirection]=ta.supertrend(stFactor,stAtrLen)
+bool stBull=stDirection<0
+bool stBear=stDirection>0
+float utLoss=utKey*ta.atr(utAtrLen)
+var float utStop=na
+float utPrev=utStop[1]
+utStop:=na(utPrev)?close-utLoss:close>utPrev and close[1]>utPrev?math.max(utPrev,close-utLoss):close<utPrev and close[1]<utPrev?math.min(utPrev,close+utLoss):close>utPrev?close-utLoss:close+utLoss
+bool stBuyOk=not useSupertrendFilter or stBull
+bool stSellOk=not useSupertrendFilter or stBear
+bool utBuyOk=not useUtBotFilter or close>utStop
+bool utSellOk=not useUtBotFilter or close<utStop
 float priorHigh=ta.highest(high[1],rangeLen), priorLow=ta.lowest(low[1],rangeLen)
 
 // Essential plan compatible: no seconds-based timeframe requests.
@@ -110,8 +133,10 @@ bool buyCont=barstate.isconfirmed and trend==1 and low<=ef and close>ef and clos
 bool sellCont=barstate.isconfirmed and trend==-1 and high>=ef and close<ef and close<low[1] and close<open and activeVol and mtfDn and canEnter
 bool buySupport=barstate.isconfirmed and nearSup and low<support and close>support and close>open and dnW>=wickMin and activeVol and mtfUp and canEnter
 bool sellRes=barstate.isconfirmed and nearRes and high>resistance and close<resistance and close<open and upW>=wickMin and activeVol and mtfDn and canEnter
-bool buySignal=firstBuy or ((buyCont or buySupport) and not sellCont and not sellRes)
-bool sellSignal=firstSell or ((sellCont or sellRes) and not buyCont and not buySupport)
+bool rawBuySignal=firstBuy or ((buyCont or buySupport) and not sellCont and not sellRes)
+bool rawSellSignal=firstSell or ((sellCont or sellRes) and not buyCont and not buySupport)
+bool buySignal=rawBuySignal and stBuyOk and utBuyOk
+bool sellSignal=rawSellSignal and stSellOk and utSellOk
 if buySignal and not firstBuy
     lastEntry:=bar_index
 if sellSignal and not firstSell
@@ -249,10 +274,12 @@ plot(showEma?em:na,"EMA middle",color=color.orange,linewidth=2)
 plot(showEma?ej:na,"EMA major",color=color.blue,linewidth=2)
 plot(showLevels?support:na,"Confirmed support",color=color.new(color.aqua,15),style=plot.style_linebr)
 plot(showLevels?resistance:na,"Confirmed resistance",color=color.new(color.red,15),style=plot.style_linebr)
+plot(showConfirmLines and useSupertrendFilter?stLine:na,"Experimental Supertrend",color=stBull?color.lime:color.red,linewidth=2,style=plot.style_linebr)
+plot(showConfirmLines and useUtBotFilter?utStop:na,"Experimental UT-style ATR stop",color=color.yellow,linewidth=1,style=plot.style_linebr)
 
 string regime=trend==1?"UPTREND":trend==-1?"DOWNTREND":compression?"SIDEWAYS":"TRANSITION"
 string decision=firstBuy?"BUY • FIRST ENTRY":firstSell?"SELL • FIRST ENTRY":buyCont or buySupport?"BUY • QUALITY ENTRY":sellCont or sellRes?"SELL • QUALITY ENTRY":trapSell?"TRAP CONFIRMED ↓":trapBuy?"TRAP CONFIRMED ↑":sidewaysStart?"SIDEWAYS START":rangeUp?"BREAKOUT ↑":rangeDown?"BREAKDOWN ↓":doubleTop?"DOUBLE TOP":doubleBottom?"DOUBLE BOTTOM":spike?"SPIKE • "+spikeDir:trend==1?"UPTREND • WAIT PULLBACK":trend==-1?"DOWNTREND • WAIT PULLBACK":"WAIT • NO SETUP"
-var table panel=table.new(position.top_right,2,5,border_width=1)
+var table panel=table.new(position.top_right,2,6,border_width=1)
 if barstate.islast and showPanel
     table.cell(panel,0,0,"SPII MASTER 3.0",bgcolor=color.navy,text_color=color.white,text_size=size.tiny)
     table.cell(panel,1,0,regime,bgcolor=trend==1?color.green:trend==-1?color.red:color.gray,text_color=color.white,text_size=size.tiny)
@@ -264,8 +291,10 @@ if barstate.islast and showPanel
     table.cell(panel,1,3,str.tostring(adx,"#.0")+" / "+(na(vRatio)?"n/a":str.tostring(vRatio,"#.00")+"x"),text_size=size.tiny)
     table.cell(panel,0,4,"Support / Resist",text_size=size.tiny)
     table.cell(panel,1,4,(na(support)?"n/a":str.tostring(support,format.mintick))+" / "+(na(resistance)?"n/a":str.tostring(resistance,format.mintick)),text_size=size.tiny)
+    table.cell(panel,0,5,"ST / UT filters",text_size=size.tiny)
+    table.cell(panel,1,5,(useSupertrendFilter?(stBull?"ST UP":"ST DOWN"):"ST OFF")+" / "+(useUtBotFilter?(close>utStop?"UT UP":"UT DOWN"):"UT OFF"),text_size=size.tiny)
 if barstate.islast and not showPanel
-    table.clear(panel,0,0,1,4)
+    table.clear(panel,0,0,1,5)
 
 alertcondition(firstBuy,title="SPII first confirmed uptrend entry",message="SPII first eligible BUY trend entry on {{ticker}} {{interval}}. Confirm risk.")
 alertcondition(firstSell,title="SPII first confirmed downtrend entry",message="SPII first eligible SELL trend entry on {{ticker}} {{interval}}. Confirm risk.")
