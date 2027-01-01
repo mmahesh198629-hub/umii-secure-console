@@ -227,3 +227,26 @@ Interpretation:
 - Decision: keep liquidity pools as chart context only. Test a 3+ touch candidate as the next isolated research arm against the unchanged SPII baseline; do not change production signal logic yet.
 
 Acceptance status: DATA RETRIEVED AND UNIQUE-CANDLE COUNT VERIFIED; REFERENCE EVENT STUDY COMPUTED; 3+ TOUCH IS A CANDIDATE FOR FURTHER OUT-OF-SAMPLE TESTING; TRADINGVIEW COMPILE AND FULL BUY+SELL STRATEGY BACKTEST STILL PENDING.
+
+
+## Candidate 1 — parameter sensitivity check (2027-01-01)
+
+A second reference calculation used the same 8,640 Binance BTCUSDT Spot 15m candles and the same confirmed-pivot / 240-bar age / 12-pivot capacity / 8-bar outcome and cooldown framework. Only ATR clustering tolerance and minimum touch count were varied. Results are event frequencies, not strategy PnL.
+
+| ATR tolerance | Min touches | All events | All favourable | First 60d favourable | Last 30d favourable |
+|---:|---:|---:|---:|---:|---:|
+| 0.15 ATR | 2 | 298 | 69.13% | 68.63% | 70.21% |
+| 0.15 ATR | 3 | 65 | 84.62% | 84.78% | 84.21% |
+| 0.25 ATR | 2 | 373 | 69.71% | 69.17% | 70.83% |
+| 0.25 ATR | 3 | 145 | 69.66% | 75.47% | 53.85% |
+| 0.35 ATR | 2 | 425 | 68.24% | 67.35% | 70.15% |
+| 0.35 ATR | 3 | 231 | 69.26% | 70.73% | 65.67% |
+
+Interpretation:
+- The 0.15 ATR / 3-touch configuration reports 84.62% favourable outcomes, but only 65 events overall and 19 events in the final 30-day holdout. This small sample is not sufficient to accept it as a trading filter.
+- The 0.25 ATR / 3-touch configuration falls to 53.85% favourable in the final 30-day segment (39 events), showing instability across the chosen tolerance.
+- The 0.35 ATR / 3-touch configuration has 69.26% overall and 65.67% in the holdout; no convincing improvement over the 2-touch configurations.
+- The apparent 0.15 ATR result is parameter-sensitive and could be a sample-specific effect. Do not select it as a tuned optimum from this single 90-day window.
+- Decision unchanged: no liquidity-pool hard filter or BUY/SELL vote. Keep pool levels as visual context only. Any next evaluation must use additional untouched periods and a fully specified strategy with fees, spread, slippage, entry/exit and risk rules.
+
+Status: PARAMETER SENSITIVITY CHECK COMPLETED; NO ROBUST PARAMETER SET IDENTIFIED; NO SIGNAL LOGIC CHANGE.
