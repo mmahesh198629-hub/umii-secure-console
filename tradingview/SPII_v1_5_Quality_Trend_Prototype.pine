@@ -11,7 +11,7 @@ int majorLen = input.int(200, "Major EMA", minval=50, group=GT)
 int adxLen = input.int(14, "ADX length", minval=5, group=GT)
 float adxMin = input.float(18, "Trend ADX threshold", minval=8, maxval=40, step=0.5, group=GT)
 float volMin = input.float(0.85, "Trend participation minimum (x)", minval=0.3, maxval=3, step=0.05, group=GT)
-int cooldown = input.int(12, "Minimum bars between entries", minval=2, maxval=100, group=GT)
+int cooldown = input.int(24, "Minimum bars between entries", minval=4, maxval=200, group=GT)
 bool continuationOn = input.bool(true, "Allow major-trend continuation entries", group=GT)
 
 string GR = "Support / resistance and traps"
@@ -27,6 +27,7 @@ float bbMult = input.float(2.0, "Band deviation", minval=1, maxval=3, step=0.1, 
 float widthPctMax = input.float(1.8, "Narrow band width (%)", minval=0.3, maxval=8, step=0.1, group=GS)
 float atrRatioMax = input.float(0.85, "Low ATR vs average", minval=0.3, maxval=1.2, step=0.05, group=GS)
 bool showPanel = input.bool(true, "Show compact decision panel", group=GS)
+int warningCooldown = input.int(30, "Sideways warning cooldown (bars)", minval=5, maxval=200, group=GS)
 
 float emaFast = ta.ema(close, fastLen)
 float emaMid = ta.ema(close, midLen)
@@ -77,6 +78,10 @@ float bbBasis = ta.sma(close, bbLen)
 float bbDev = ta.stdev(close, bbLen) * bbMult
 float bbWidthPct = bbBasis != 0 ? (2 * bbDev / bbBasis) * 100 : na
 bool sidewaysRisk = barstate.isconfirmed and bbWidthPct <= widthPctMax and atrRatio <= atrRatioMax and adx < adxMin
+var int lastSidewaysWarningBar = na
+bool sidewaysWarning = sidewaysRisk and (na(lastSidewaysWarningBar) or bar_index - lastSidewaysWarningBar >= warningCooldown)
+if barstate.isconfirmed and sidewaysWarning
+    lastSidewaysWarningBar := bar_index
 
 // Two-stage trap hypothesis: first sweep a significant boundary with a rejection wick
 // and participation, then confirm a second leg through the sweep candle extreme.
@@ -86,10 +91,10 @@ var int upperSweepBar = na
 var float upperSweepLow = na
 var int lowerSweepBar = na
 var float lowerSweepHigh = na
-if upperSweep
+if upperSweep and na(upperSweepBar) and na(lowerSweepBar)
     upperSweepBar := bar_index
     upperSweepLow := low
-if lowerSweep
+if lowerSweep and na(lowerSweepBar) and na(upperSweepBar)
     lowerSweepBar := bar_index
     lowerSweepHigh := high
 bool upperTrapConfirmed = not na(upperSweepBar) and bar_index > upperSweepBar and bar_index - upperSweepBar <= trapConfirmBars and close < upperSweepLow and close < open
@@ -122,25 +127,24 @@ plotshape(buySignal, title="SPII BUY", text="BUY", style=shape.labelup, location
 plotshape(sellSignal, title="SPII SELL", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.rgb(190, 25, 50), textcolor=color.white, size=size.small)
 plotshape(trapSell, title="SPII confirmed downside trap", text="TRAP ↓", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.small)
 plotshape(trapBuy, title="SPII confirmed upside trap", text="TRAP ↑", style=shape.labelup, location=location.belowbar, color=color.aqua, textcolor=color.black, size=size.small)
-plotshape(sidewaysRisk and not sidewaysRisk[1], title="SPII early sideways warning", text="SIDEWAYS\nRISK", style=shape.labeldown, location=location.top, color=color.yellow, textcolor=color.black, size=size.tiny)
+plotshape(sidewaysWarning, title="SPII early sideways warning", text="SIDEWAYS RISK", style=shape.labeldown, location=location.abovebar, color=color.yellow, textcolor=color.black, size=size.tiny)
 
-var table panel = table.new(position.top_right, 2, 5, border_width=1)
+var table panel = table.new(position.middle_right, 2, 4, border_width=1)
 if barstate.islast and showPanel
-    table.cell(panel, 0, 0, "SPII v1.5", bgcolor=color.navy, text_color=color.white)
-    table.cell(panel, 1, 0, regime, bgcolor=majorUp ? color.green : majorDown ? color.red : color.gray, text_color=color.white)
-    table.cell(panel, 0, 1, "Decision")
-    table.cell(panel, 1, 1, decision, bgcolor=buySignal ? color.green : sellSignal or trapSell ? color.red : color.gray, text_color=color.white)
-    table.cell(panel, 0, 2, "Trend bias")
-    table.cell(panel, 1, 2, majorUp ? "BUY BIAS" : majorDown ? "SELL BIAS" : "NOT CONFIRMED")
-    table.cell(panel, 0, 3, "ADX / Volume")
-    table.cell(panel, 1, 3, str.tostring(adx, "#.0") + " / " + (na(volRatio) ? "n/a" : str.tostring(volRatio, "#.00") + "x"))
-    table.cell(panel, 0, 4, "BB width / ATR")
-    table.cell(panel, 1, 4, str.tostring(bbWidthPct, "#.00") + "% / " + str.tostring(atrRatio, "#.00") + "x")
+    table.cell(panel, 0, 0, "SPII 1.5", bgcolor=color.navy, text_color=color.white, text_size=size.tiny)
+    table.cell(panel, 1, 0, regime, bgcolor=majorUp ? color.green : majorDown ? color.red : color.gray, text_color=color.white, text_size=size.tiny)
+    table.cell(panel, 0, 1, "Decision", text_size=size.tiny)
+    table.cell(panel, 1, 1, decision, bgcolor=buySignal or trapBuy ? color.green : sellSignal or trapSell ? color.red : color.gray, text_color=color.white, text_size=size.tiny)
+    table.cell(panel, 0, 2, "Trend bias", text_size=size.tiny)
+    table.cell(panel, 1, 2, majorUp ? "BUY BIAS" : majorDown ? "SELL BIAS" : "NOT CONFIRMED", text_size=size.tiny)
+    table.cell(panel, 0, 3, "ADX / Vol", text_size=size.tiny)
+    table.cell(panel, 1, 3, str.tostring(adx, "#.0") + " / " + (na(volRatio) ? "n/a" : str.tostring(volRatio, "#.00") + "x"), text_size=size.tiny)
+
 if barstate.islast and not showPanel
-    table.clear(panel, 0, 0, 1, 4)
+    table.clear(panel, 0, 0, 1, 3)
 
 alertcondition(buySignal, title="SPII BUY — quality trend", message="SPII chart-derived BUY setup on {{ticker}} {{interval}}. Verify risk and invalidation.")
 alertcondition(sellSignal, title="SPII SELL — quality trend", message="SPII chart-derived SELL setup on {{ticker}} {{interval}}. Verify risk and invalidation.")
 alertcondition(trapSell, title="SPII confirmed downside trap", message="SPII two-stage downside trap hypothesis confirmed on {{ticker}} {{interval}}. Verify independently.")
 alertcondition(trapBuy, title="SPII confirmed upside trap", message="SPII two-stage upside trap hypothesis confirmed on {{ticker}} {{interval}}. Verify independently.")
-alertcondition(sidewaysRisk and not sidewaysRisk[1], title="SPII early sideways / expansion risk", message="SPII compression and low-volatility warning on {{ticker}} {{interval}}. Expansion may follow; direction unknown.")
+alertcondition(sidewaysWarning, title="SPII early sideways / expansion risk", message="SPII compression and low-volatility warning on {{ticker}} {{interval}}. Expansion may follow; direction unknown.")
