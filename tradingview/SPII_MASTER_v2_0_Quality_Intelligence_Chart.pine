@@ -1,222 +1,267 @@
 //@version=6
-indicator("SPII Master v2.0 — Quality Trend & Market Risk", shorttitle="SPII MASTER 2.0", overlay=true, max_labels_count=60, max_lines_count=30)
+indicator("SPII Master v3.0 — Selective Trend Intelligence", shorttitle="SPII MASTER 3.0", overlay=true, max_labels_count=40)
 
-// IMPORTANT: This is the TradingView chart-analysis layer only.
-// Pine cannot directly read private UMII backend order-book, OI, funding, liquidation,
-// trade-flow or cross-exchange records. Never treat chart-only evidence as backend confirmation.
+// Chart-derived only: Pine cannot read private UMII order-book, OI, funding,
+// liquidation or cross-exchange records. Signals are confirmed, not guaranteed predictions.
 
-string G_TREND = "1. Trend quality"
-int emaFastLen = input.int(20, "Fast EMA", minval=5, group=G_TREND)
-int emaMidLen = input.int(50, "Middle EMA", minval=10, group=G_TREND)
-int emaMajorLen = input.int(200, "Major EMA", minval=50, group=G_TREND)
-int dmiLen = input.int(14, "DMI / ADX length", minval=5, group=G_TREND)
-float adxMin = input.float(20, "Minimum trend ADX", minval=8, maxval=45, step=0.5, group=G_TREND)
-float minVolumeRatio = input.float(1.0, "Entry volume ratio", minval=0.3, maxval=4, step=0.05, group=G_TREND)
-int entryCooldown = input.int(20, "Entry cooldown bars", minval=3, maxval=200, group=G_TREND)
+string A="1. Trend quality"
+int fastLen=input.int(20,"Fast EMA",minval=5,group=A)
+int midLen=input.int(50,"Middle EMA",minval=10,group=A)
+int majorLen=input.int(200,"Major EMA",minval=50,group=A)
+int dmiLen=input.int(14,"DMI / ADX length",minval=5,group=A)
+float adxFloor=input.float(18,"Trend ADX",minval=8,maxval=40,step=0.5,group=A)
+float volFloor=input.float(1.15,"Entry volume ratio",minval=0.5,maxval=4,step=0.05,group=A)
+int rangeLen=input.int(20,"Breakout lookback",minval=8,maxval=100,group=A)
+int entryCooldown=input.int(12,"Bars between entries",minval=2,maxval=100,group=A)
 
-string G_MTF = "2. Multi-timeframe context"
-bool useMtf = input.bool(true, "Require 1m / 5m / 15m alignment", group=G_MTF)
-int mtfFast = input.int(20, "MTF fast EMA", minval=5, group=G_MTF)
-int mtfSlow = input.int(50, "MTF slow EMA", minval=10, group=G_MTF)
+string B="2. Multi-timeframe"
+bool useMtf=input.bool(true,"Use 1m / 5m / 15m context",group=B)
+int mtfFast=input.int(20,"MTF fast EMA",minval=5,group=B)
+int mtfSlow=input.int(50,"MTF slow EMA",minval=10,group=B)
 
-string G_LEVELS = "3. Support / resistance and first entry"
-int structureLen = input.int(40, "Structure lookback", minval=12, maxval=200, group=G_LEVELS)
-int pivotLeft = input.int(5, "Pivot left bars", minval=2, maxval=20, group=G_LEVELS)
-int pivotRight = input.int(5, "Pivot right bars", minval=2, maxval=20, group=G_LEVELS)
-float levelAtrDistance = input.float(0.8, "Near support / resistance (ATR)", minval=0.1, maxval=3, step=0.1, group=G_LEVELS)
+string C="3. Support / resistance"
+int pivotLen=input.int(5,"Confirmed pivot length",minval=2,maxval=15,group=C)
+float levelAtr=input.float(0.7,"Near level (ATR)",minval=0.1,maxval=2,step=0.1,group=C)
 
-string G_TRAP = "4. Two-stage trap confirmation"
-float wickRatioMin = input.float(0.45, "Sweep rejection wick ratio", minval=0.2, maxval=0.9, step=0.05, group=G_TRAP)
-float trapVolumeMin = input.float(1.25, "Sweep volume ratio", minval=0.5, maxval=5, step=0.05, group=G_TRAP)
-int trapWindow = input.int(8, "Bars allowed for retest and second leg", minval=2, maxval=20, group=G_TRAP)
-float retestAtrTolerance = input.float(0.35, "Retest tolerance (ATR)", minval=0.05, maxval=1.5, step=0.05, group=G_TRAP)
-int trapCooldown = input.int(30, "Trap cooldown bars", minval=5, maxval=200, group=G_TRAP)
+string D="4. Trap confirmation"
+float wickMin=input.float(0.45,"Rejection wick / range",minval=0.2,maxval=0.9,step=0.05,group=D)
+float trapVol=input.float(1.2,"Sweep volume ratio",minval=0.5,maxval=5,step=0.05,group=D)
+int trapWindow=input.int(8,"Retest and follow-through window",minval=2,maxval=20,group=D)
+float retestAtr=input.float(0.35,"Retest tolerance (ATR)",minval=0.05,maxval=1,step=0.05,group=D)
 
-string G_SIDE = "5. Early sideways / expansion risk"
-int bbLen = input.int(20, "Compression length", minval=10, maxval=60, group=G_SIDE)
-float bbWidthMax = input.float(1.8, "Maximum Bollinger width (%)", minval=0.2, maxval=8, step=0.1, group=G_SIDE)
-float atrCompressionMax = input.float(0.85, "ATR / ATR average maximum", minval=0.2, maxval=1.2, step=0.05, group=G_SIDE)
+string E="5. Sideways / spike"
+int bbLen=input.int(20,"Compression length",minval=10,maxval=60,group=E)
+float bbLimit=input.float(1.8,"Maximum BB width (%)",minval=0.2,maxval=8,step=0.1,group=E)
+float atrQuiet=input.float(0.85,"ATR / average maximum",minval=0.2,maxval=1.2,step=0.05,group=E)
+float spikeAtr=input.float(2.0,"Spike range / ATR",minval=1.2,maxval=5,step=0.1,group=E)
+float spikeVol=input.float(1.8,"Spike volume ratio",minval=1,maxval=8,step=0.1,group=E)
 
-string G_VIEW = "6. Clean chart"
-bool showPanel = input.bool(true, "Show compact status panel", group=G_VIEW)
-bool showEMAs = input.bool(true, "Show EMAs", group=G_VIEW)
-bool showLevels = input.bool(true, "Show latest support / resistance", group=G_VIEW)
-int keepSignalLabels = input.int(10, "Maximum recent signal labels", minval=4, maxval=24, group=G_VIEW)
+string F="6. Clean display"
+bool showPanel=input.bool(true,"Show status panel",group=F)
+bool showEma=input.bool(true,"Show EMAs",group=F)
+bool showLevels=input.bool(true,"Show support / resistance",group=F)
+int maxLabels=input.int(8,"Maximum recent event labels",minval=3,maxval=20,group=F)
 
-// Core chart features
-float emaFast = ta.ema(close, emaFastLen)
-float emaMid = ta.ema(close, emaMidLen)
-float emaMajor = ta.ema(close, emaMajorLen)
-[diPlus, diMinus, adx] = ta.dmi(dmiLen, dmiLen)
-float atr = ta.atr(14)
-float atrMean = ta.sma(atr, 50)
-float atrRatio = atrMean > 0 ? atr / atrMean : na
-float volumeMean = ta.sma(volume, 20)
-float volumeRatio = volumeMean > 0 ? volume / volumeMean : na
-float barRange = math.max(high - low, syminfo.mintick)
-float upperWickRatio = (high - math.max(open, close)) / barRange
-float lowerWickRatio = (math.min(open, close) - low) / barRange
+float ef=ta.ema(close,fastLen), em=ta.ema(close,midLen), ej=ta.ema(close,majorLen)
+[dp,dm,adx]=ta.dmi(dmiLen,dmiLen)
+float atr=ta.atr(14), atrAvg=ta.sma(atr,50)
+float atrRatio=atrAvg>0?atr/atrAvg:na
+float vAvg=ta.sma(volume,20), vRatio=vAvg>0?volume/vAvg:na
+float span=math.max(high-low,syminfo.mintick)
+float body=math.abs(close-open)/span
+float upW=(high-math.max(open,close))/span
+float dnW=(math.min(open,close)-low)/span
+float priorHigh=ta.highest(high[1],rangeLen), priorLow=ta.lowest(low[1],rangeLen)
 
-// Essential-plan compatible MTF direction: 1m / 5m / 15m only.
-// No seconds-based requests are made, so the script does not require Plus/Ultimate seconds access.
-f_bias(int fastN, int slowN) =>
-    float f = ta.ema(close, fastN)
-    float s = ta.ema(close, slowN)
-    f > s and close > s ? 1 : f < s and close < s ? -1 : 0
+// Essential plan compatible: no seconds-based timeframe requests.
+f_bias(int f,int s)=>
+    float x=ta.ema(close,f), y=ta.ema(close,s)
+    x>y and close>x?1:x<y and close<x?-1:0
+int b1=request.security(syminfo.tickerid,"1",f_bias(mtfFast,mtfSlow),gaps=barmerge.gaps_off,lookahead=barmerge.lookahead_off)
+int b5=request.security(syminfo.tickerid,"5",f_bias(mtfFast,mtfSlow),gaps=barmerge.gaps_off,lookahead=barmerge.lookahead_off)
+int b15=request.security(syminfo.tickerid,"15",f_bias(mtfFast,mtfSlow),gaps=barmerge.gaps_off,lookahead=barmerge.lookahead_off)
+int upVotes=(b1==1?1:0)+(b5==1?1:0)+(b15==1?1:0)
+int dnVotes=(b1==-1?1:0)+(b5==-1?1:0)+(b15==-1?1:0)
+bool mtfUp=not useMtf or (upVotes>=2 and b15!=-1)
+bool mtfDn=not useMtf or (dnVotes>=2 and b15!=1)
+string mtfText="1m "+(b1==1?"UP":b1==-1?"DOWN":"FLAT")+" | 5m "+(b5==1?"UP":b5==-1?"DOWN":"FLAT")+" | 15m "+(b15==1?"UP":b15==-1?"DOWN":"FLAT")
 
-int bias1m = request.security(syminfo.tickerid, "1", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-int bias5m = request.security(syminfo.tickerid, "5", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-int bias15m = request.security(syminfo.tickerid, "15", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-bool mtfBuy = not useMtf or (bias1m == 1 and bias5m == 1 and bias15m == 1)
-bool mtfSell = not useMtf or (bias1m == -1 and bias5m == -1 and bias15m == -1)
+// Confirmed swing levels.
+float ph=ta.pivothigh(high,pivotLen,pivotLen), pl=ta.pivotlow(low,pivotLen,pivotLen)
+var float resistance=na, support=na
+if not na(ph)
+    resistance:=ph
+if not na(pl)
+    support:=pl
+bool nearSup=not na(support) and math.abs(close-support)<=atr*levelAtr
+bool nearRes=not na(resistance) and math.abs(close-resistance)<=atr*levelAtr
 
-// Major trend regime and stable structure levels.
-bool majorUp = emaFast > emaMid and emaMid > emaMajor and close > emaMid and diPlus > diMinus and adx >= adxMin
-bool majorDown = emaFast < emaMid and emaMid < emaMajor and close < emaMid and diMinus > diPlus and adx >= adxMin
-bool participationOk = not na(volumeRatio) and volumeRatio >= minVolumeRatio
-float priorHigh = ta.highest(high[1], structureLen)
-float priorLow = ta.lowest(low[1], structureLen)
-float pHigh = ta.pivothigh(high, pivotLeft, pivotRight)
-float pLow = ta.pivotlow(low, pivotLeft, pivotRight)
-var float lastResistance = na
-var float lastSupport = na
-if not na(pHigh)
-    lastResistance := pHigh
-if not na(pLow)
-    lastSupport := pLow
-bool nearSupport = not na(lastSupport) and math.abs(close - lastSupport) <= atr * levelAtrDistance
-bool nearResistance = not na(lastResistance) and math.abs(close - lastResistance) <= atr * levelAtrDistance
+// Early trend ignition: structure break, directional flow, rising strength and participation.
+// EMA200 alignment is deliberately not required at ignition, to avoid late signals.
+bool upStructure=ef>em and close>ef and dp>dm
+bool dnStructure=ef<em and close<ef and dm>dp
+bool strength=adx>=adxFloor and (adx>adx[1] or adx[1]<adxFloor)
+bool activeVol=not na(vRatio) and vRatio>=volFloor
+bool bullBreak=close>priorHigh and close>open and body>=0.45
+bool bearBreak=close<priorLow and close<open and body>=0.45
+bool bullStart=barstate.isconfirmed and bullBreak and upStructure and strength and activeVol and mtfUp
+bool bearStart=barstate.isconfirmed and bearBreak and dnStructure and strength and activeVol and mtfDn
 
-// One first eligible entry candle: structure break at a meaningful level or
-// trend pullback rejection. Continuation SELL is symmetrical with BUY.
-bool firstBuyBreak = majorUp and close > priorHigh and close > open and participationOk
-bool firstSellBreak = majorDown and close < priorLow and close < open and participationOk
-bool buyPullbackReject = majorUp and low <= emaFast and close > emaFast and close > high[1] and close > open and participationOk
-bool sellPullbackReject = majorDown and high >= emaFast and close < emaFast and close < low[1] and close < open and participationOk
-bool supportReclaim = nearSupport and low < lastSupport and close > lastSupport and close > open and lowerWickRatio >= 0.35 and participationOk and diPlus > diMinus
-bool resistanceReject = nearResistance and high > lastResistance and close < lastResistance and close < open and upperWickRatio >= 0.35 and participationOk and diMinus > diPlus
+// One primary entry per directional leg; reset only after meaningful opposite structure.
+var int trend=0
+var int lastEntry=na
+bool canEnter=na(lastEntry) or bar_index-lastEntry>=entryCooldown
+bool firstBuy=bullStart and trend!=1 and canEnter and not bearStart
+bool firstSell=bearStart and trend!=-1 and canEnter and not bullStart
+if firstBuy
+    trend:=1
+    lastEntry:=bar_index
+if firstSell
+    trend:=-1
+    lastEntry:=bar_index
+if trend==1 and close<em and dm>dp
+    trend:=0
+if trend==-1 and close>em and dp>dm
+    trend:=0
 
-var int lastEntryBar = na
-var int lastEntrySide = 0
-bool entryReady = na(lastEntryBar) or bar_index - lastEntryBar >= entryCooldown
-bool rawBuy = firstBuyBreak or buyPullbackReject or supportReclaim
-bool rawSell = firstSellBreak or sellPullbackReject or resistanceReject
-bool buySignal = barstate.isconfirmed and entryReady and rawBuy and mtfBuy and not rawSell
-bool sellSignal = barstate.isconfirmed and entryReady and rawSell and mtfSell and not rawBuy
-if buySignal
-    lastEntryBar := bar_index
-    lastEntrySide := 1
-if sellSignal
-    lastEntryBar := bar_index
-    lastEntrySide := -1
+// Quality continuation and support / resistance rejection entries.
+bool buyCont=barstate.isconfirmed and trend==1 and low<=ef and close>ef and close>high[1] and close>open and activeVol and mtfUp and canEnter
+bool sellCont=barstate.isconfirmed and trend==-1 and high>=ef and close<ef and close<low[1] and close<open and activeVol and mtfDn and canEnter
+bool buySupport=barstate.isconfirmed and nearSup and low<support and close>support and close>open and dnW>=wickMin and activeVol and mtfUp and canEnter
+bool sellRes=barstate.isconfirmed and nearRes and high>resistance and close<resistance and close<open and upW>=wickMin and activeVol and mtfDn and canEnter
+bool buySignal=firstBuy or ((buyCont or buySupport) and not sellCont and not sellRes)
+bool sellSignal=firstSell or ((sellCont or sellRes) and not buyCont and not buySupport)
+if buySignal and not firstBuy
+    lastEntry:=bar_index
+if sellSignal and not firstSell
+    lastEntry:=bar_index
 
-// Compression warning: range contraction + low ATR + weak ADX.
-// It forecasts risk of expansion only; it does not predict spike direction.
-float bbBasis = ta.sma(close, bbLen)
-float bbDev = ta.stdev(close, bbLen) * 2.0
-float bbWidth = bbBasis != 0 ? (2.0 * bbDev / bbBasis) * 100.0 : na
-bool compression = not na(bbWidth) and not na(atrRatio) and bbWidth <= bbWidthMax and atrRatio <= atrCompressionMax and adx < adxMin
-bool sideWarning = barstate.isconfirmed and compression and (na(compression[1]) or not compression[1])
+// One sideways warning at the beginning of a compression episode only.
+float basis=ta.sma(close,bbLen), dev=ta.stdev(close,bbLen)*2
+float bbWidth=basis!=0?2*dev/basis*100:na
+bool compression=not na(bbWidth) and not na(atrRatio) and bbWidth<=bbLimit and atrRatio<=atrQuiet and adx<adxFloor
+bool sidewaysStart=barstate.isconfirmed and compression and not compression[1]
+bool rangeUp=barstate.isconfirmed and compression[1] and close>priorHigh and close>open and activeVol and mtfUp
+bool rangeDown=barstate.isconfirmed and compression[1] and close<priorLow and close<open and activeVol and mtfDn
+bool spike=barstate.isconfirmed and span>=atr*spikeAtr and not na(vRatio) and vRatio>=spikeVol
+string spikeDir=close>open?"UP":close<open?"DOWN":"MIXED"
 
-// Trap state machine: significant level sweep -> counter move/retest -> renewed move.
-// A single wick is NEVER enough to print a trap.
-bool upperSweep = barstate.isconfirmed and not na(lastResistance) and high > lastResistance and close < lastResistance and upperWickRatio >= wickRatioMin and volumeRatio >= trapVolumeMin
-bool lowerSweep = barstate.isconfirmed and not na(lastSupport) and low < lastSupport and close > lastSupport and lowerWickRatio >= wickRatioMin and volumeRatio >= trapVolumeMin
-var int upperState = 0
-var int upperStart = na
-var float upperLevel = na
-var float upperExtreme = na
-var int lowerState = 0
-var int lowerStart = na
-var float lowerLevel = na
-var float lowerExtreme = na
-var int lastTrapLabel = na
-
-// State 1: sweep recorded. State 2: price counter-moves/retests near swept level.
-// State 3: renewed move through sweep candle extreme confirms the trap hypothesis.
-if upperSweep and upperState == 0 and lowerState == 0
-    upperState := 1
-    upperStart := bar_index
-    upperLevel := lastResistance
-    upperExtreme := low
-if lowerSweep and lowerState == 0 and upperState == 0
-    lowerState := 1
-    lowerStart := bar_index
-    lowerLevel := lastSupport
-    lowerExtreme := high
-
-bool upperRetest = upperState == 1 and bar_index > upperStart and bar_index - upperStart <= trapWindow and high >= upperLevel - atr * retestAtrTolerance and close < upperLevel
-bool lowerRetest = lowerState == 1 and bar_index > lowerStart and bar_index - lowerStart <= trapWindow and low <= lowerLevel + atr * retestAtrTolerance and close > lowerLevel
-if upperRetest
-    upperState := 2
-if lowerRetest
-    lowerState := 2
-bool upperTrapConfirmed = upperState == 2 and bar_index > upperStart and close < upperExtreme and close < open
-bool lowerTrapConfirmed = lowerState == 2 and bar_index > lowerStart and close > lowerExtreme and close > open
-bool trapReady = na(lastTrapLabel) or bar_index - lastTrapLabel >= trapCooldown
-bool trapSell = barstate.isconfirmed and upperTrapConfirmed and trapReady and not buySignal and not sellSignal
-bool trapBuy = barstate.isconfirmed and lowerTrapConfirmed and trapReady and not buySignal and not sellSignal
+// Trap is printed only after sweep -> separate-bar retest -> separate-bar follow-through.
+bool sweepTop=barstate.isconfirmed and not na(resistance) and high>resistance and close<resistance and upW>=wickMin and vRatio>=trapVol
+bool sweepBottom=barstate.isconfirmed and not na(support) and low<support and close>support and dnW>=wickMin and vRatio>=trapVol
+var int topStage=0, bottomStage=0
+var int topBar=na, bottomBar=na, topRetestBar=na, bottomRetestBar=na
+var float topLevel=na, bottomLevel=na, topLow=na, bottomHigh=na
+var int lastTrap=na
+if sweepTop and topStage==0 and bottomStage==0
+    topStage:=1
+    topBar:=bar_index
+    topLevel:=resistance
+    topLow:=low
+if sweepBottom and bottomStage==0 and topStage==0
+    bottomStage:=1
+    bottomBar:=bar_index
+    bottomLevel:=support
+    bottomHigh:=high
+bool topRetest=topStage==1 and bar_index>topBar and bar_index-topBar<=trapWindow and high>=topLevel-atr*retestAtr and close<topLevel
+bool bottomRetest=bottomStage==1 and bar_index>bottomBar and bar_index-bottomBar<=trapWindow and low<=bottomLevel+atr*retestAtr and close>bottomLevel
+if topRetest
+    topStage:=2
+    topRetestBar:=bar_index
+if bottomRetest
+    bottomStage:=2
+    bottomRetestBar:=bar_index
+bool trapReady=na(lastTrap) or bar_index-lastTrap>=20
+bool trapSell=barstate.isconfirmed and topStage==2 and bar_index>topRetestBar and close<topLow and close<open and trapReady
+bool trapBuy=barstate.isconfirmed and bottomStage==2 and bar_index>bottomRetestBar and close>bottomHigh and close>open and trapReady
 if trapSell or trapBuy
-    lastTrapLabel := bar_index
-    upperState := 0
-    lowerState := 0
-    upperStart := na
-    lowerStart := na
-    upperLevel := na
-    lowerLevel := na
-    upperExtreme := na
-    lowerExtreme := na
-if upperState != 0 and bar_index - upperStart > trapWindow
-    upperState := 0
-    upperStart := na
-    upperLevel := na
-    upperExtreme := na
-if lowerState != 0 and bar_index - lowerStart > trapWindow
-    lowerState := 0
-    lowerStart := na
-    lowerLevel := na
-    lowerExtreme := na
+    lastTrap:=bar_index
+    topStage:=0
+    bottomStage:=0
+    topBar:=na
+    bottomBar:=na
+    topRetestBar:=na
+    bottomRetestBar:=na
+    topLevel:=na
+    bottomLevel:=na
+    topLow:=na
+    bottomHigh:=na
+if topStage!=0 and bar_index-topBar>trapWindow
+    topStage:=0
+    topBar:=na
+    topRetestBar:=na
+    topLevel:=na
+    topLow:=na
+if bottomStage!=0 and bar_index-bottomBar>trapWindow
+    bottomStage:=0
+    bottomBar:=na
+    bottomRetestBar:=na
+    bottomLevel:=na
+    bottomHigh:=na
 
-// Sparse labels: retain only a bounded number of the latest events.
-var label[] signalLabels = array.new<label>()
-f_addLabel(bool condition, float y, string txt, color bg, bool isUp) =>
+// Double top / bottom: two confirmed similar pivots, then neckline break.
+var float prevPH=na, prevPL=na, lowBetween=na, highBetween=na
+var float topNeck=na, bottomNeck=na
+var bool topPending=false, bottomPending=false
+var int topPatternBar=na, bottomPatternBar=na
+if not na(ph)
+    if not na(prevPH) and math.abs(ph-prevPH)<=atr[pivotLen]*0.6 and not na(lowBetween)
+        topNeck:=lowBetween
+        topPending:=true
+        topPatternBar:=bar_index
+    prevPH:=ph
+    lowBetween:=low
+else if not na(lowBetween)
+    lowBetween:=math.min(lowBetween,low)
+if not na(pl)
+    if not na(prevPL) and math.abs(pl-prevPL)<=atr[pivotLen]*0.6 and not na(highBetween)
+        bottomNeck:=highBetween
+        bottomPending:=true
+        bottomPatternBar:=bar_index
+    prevPL:=pl
+    highBetween:=high
+else if not na(highBetween)
+    highBetween:=math.max(highBetween,high)
+bool doubleTop=barstate.isconfirmed and topPending and bar_index>topPatternBar and close<topNeck
+bool doubleBottom=barstate.isconfirmed and bottomPending and bar_index>bottomPatternBar and close>bottomNeck
+if doubleTop
+    topPending:=false
+if doubleBottom
+    bottomPending:=false
+
+// Keep only a small set of recent event labels.
+var label[] labels=array.new<label>()
+f_mark(bool condition,float y,string txt,color bg,bool up)=>
     if condition
-        label lb = label.new(bar_index, y, txt, xloc=xloc.bar_index, yloc=yloc.price, style=isUp ? label.style_label_up : label.style_label_down, color=bg, textcolor=color.white, size=size.small)
-        array.push(signalLabels, lb)
-        if array.size(signalLabels) > keepSignalLabels
-            label.delete(array.shift(signalLabels))
+        label item=label.new(bar_index,y,txt,xloc=xloc.bar_index,yloc=yloc.price,style=up?label.style_label_up:label.style_label_down,color=bg,textcolor=color.white,size=size.small)
+        array.push(labels,item)
+        if array.size(labels)>maxLabels
+            label.delete(array.shift(labels))
+f_mark(firstBuy,low-atr*0.25,"BUY • TREND START",color.rgb(0,145,90),true)
+f_mark(firstSell,high+atr*0.25,"SELL • TREND START",color.rgb(190,25,50),false)
+f_mark(buyCont or buySupport,low-atr*0.25,buySupport?"BUY • SUPPORT":"BUY • CONT",color.rgb(0,125,95),true)
+f_mark(sellCont or sellRes,high+atr*0.25,sellRes?"SELL • RESIST":"SELL • CONT",color.rgb(175,35,55),false)
+f_mark(trapSell,high+atr*0.5,"TRAP CONFIRMED ↓",color.orange,false)
+f_mark(trapBuy,low-atr*0.5,"TRAP CONFIRMED ↑",color.aqua,true)
+f_mark(sidewaysStart,high+atr*0.6,"SIDEWAYS",color.rgb(190,145,0),false)
+f_mark(rangeUp,low-atr*0.35,"RANGE BREAK ↑",color.green,true)
+f_mark(rangeDown,high+atr*0.35,"RANGE BREAK ↓",color.red,false)
+f_mark(spike,close,"SPIKE "+spikeDir,color.purple,close<=open)
+f_mark(doubleTop,high+atr*0.7,"DOUBLE TOP ↓",color.red,false)
+f_mark(doubleBottom,low-atr*0.7,"DOUBLE BOTTOM ↑",color.green,true)
 
-f_addLabel(buySignal, low - atr * 0.25, rawBuy and supportReclaim ? "BUY • SUPPORT" : buyPullbackReject ? "BUY • CONT" : "BUY • EARLY", color.rgb(0, 145, 90), true)
-f_addLabel(sellSignal, high + atr * 0.25, rawSell and resistanceReject ? "SELL • RESIST" : sellPullbackReject ? "SELL • CONT" : "SELL • EARLY", color.rgb(190, 25, 50), false)
-f_addLabel(trapSell, high + atr * 0.55, "TRAP ↓", color.orange, false)
-f_addLabel(trapBuy, low - atr * 0.55, "TRAP ↑", color.aqua, true)
-f_addLabel(sideWarning, high + atr * 0.8, "SIDEWAYS RISK", color.yellow, false)
+plot(showEma?ef:na,"EMA fast",color=color.teal,linewidth=2)
+plot(showEma?em:na,"EMA middle",color=color.orange,linewidth=2)
+plot(showEma?ej:na,"EMA major",color=color.blue,linewidth=2)
+plot(showLevels?support:na,"Confirmed support",color=color.new(color.aqua,15),style=plot.style_linebr)
+plot(showLevels?resistance:na,"Confirmed resistance",color=color.new(color.red,15),style=plot.style_linebr)
 
-plot(showEMAs ? emaFast : na, "EMA fast", color=color.teal, linewidth=2)
-plot(showEMAs ? emaMid : na, "EMA middle", color=color.orange, linewidth=2)
-plot(showEMAs ? emaMajor : na, "EMA major", color=color.blue, linewidth=2)
-plot(showLevels ? lastSupport : na, "Confirmed support", color=color.new(color.aqua, 20), style=plot.style_linebr, linewidth=2)
-plot(showLevels ? lastResistance : na, "Confirmed resistance", color=color.new(color.red, 20), style=plot.style_linebr, linewidth=2)
-
-string regime = majorUp ? "MAJOR UPTREND" : majorDown ? "MAJOR DOWNTREND" : compression ? "SIDEWAYS / EXPANSION RISK" : "TRANSITION"
-string decision = buySignal ? "BUY — FIRST ENTRY" : sellSignal ? "SELL — FIRST ENTRY" : trapSell ? "TRAP CONFIRMED ↓" : trapBuy ? "TRAP CONFIRMED ↑" : sideWarning ? "SIDEWAYS RISK" : majorDown ? "SELL BIAS — WAIT" : majorUp ? "BUY BIAS — WAIT" : "WAIT — NO EDGE"
-string mtfText = "1m " + (bias1m == 1 ? "UP" : bias1m == -1 ? "DOWN" : "FLAT") + " | 5m " + (bias5m == 1 ? "UP" : bias5m == -1 ? "DOWN" : "FLAT") + " | 15m " + (bias15m == 1 ? "UP" : bias15m == -1 ? "DOWN" : "FLAT")
-
-var table panel = table.new(position.middle_right, 2, 4, border_width=1)
+string regime=trend==1?"UPTREND":trend==-1?"DOWNTREND":compression?"SIDEWAYS":"TRANSITION"
+string decision=firstBuy?"BUY • FIRST ENTRY":firstSell?"SELL • FIRST ENTRY":buyCont or buySupport?"BUY • QUALITY ENTRY":sellCont or sellRes?"SELL • QUALITY ENTRY":trapSell?"TRAP CONFIRMED ↓":trapBuy?"TRAP CONFIRMED ↑":sidewaysStart?"SIDEWAYS START":rangeUp?"BREAKOUT ↑":rangeDown?"BREAKDOWN ↓":doubleTop?"DOUBLE TOP":doubleBottom?"DOUBLE BOTTOM":spike?"SPIKE • "+spikeDir:trend==1?"UPTREND • WAIT PULLBACK":trend==-1?"DOWNTREND • WAIT PULLBACK":"WAIT • NO SETUP"
+var table panel=table.new(position.top_right,2,5,border_width=1)
 if barstate.islast and showPanel
-    table.cell(panel, 0, 0, "SPII MASTER 2.0", bgcolor=color.navy, text_color=color.white, text_size=size.tiny)
-    table.cell(panel, 1, 0, regime, bgcolor=majorUp ? color.green : majorDown ? color.red : color.gray, text_color=color.white, text_size=size.tiny)
-    table.cell(panel, 0, 1, "Decision", text_size=size.tiny)
-    table.cell(panel, 1, 1, decision, bgcolor=buySignal or trapBuy ? color.green : sellSignal or trapSell ? color.red : color.gray, text_color=color.white, text_size=size.tiny)
-    table.cell(panel, 0, 2, "MTF", text_size=size.tiny)
-    table.cell(panel, 1, 2, mtfText, text_size=size.tiny)
-    table.cell(panel, 0, 3, "ADX / Vol", text_size=size.tiny)
-    table.cell(panel, 1, 3, str.tostring(adx, "#.0") + " / " + (na(volumeRatio) ? "n/a" : str.tostring(volumeRatio, "#.00") + "x"), text_size=size.tiny)
+    table.cell(panel,0,0,"SPII MASTER 3.0",bgcolor=color.navy,text_color=color.white,text_size=size.tiny)
+    table.cell(panel,1,0,regime,bgcolor=trend==1?color.green:trend==-1?color.red:color.gray,text_color=color.white,text_size=size.tiny)
+    table.cell(panel,0,1,"Decision",text_size=size.tiny)
+    table.cell(panel,1,1,decision,bgcolor=buySignal or trapBuy?color.green:sellSignal or trapSell?color.red:color.gray,text_color=color.white,text_size=size.tiny)
+    table.cell(panel,0,2,"MTF",text_size=size.tiny)
+    table.cell(panel,1,2,mtfText,text_size=size.tiny)
+    table.cell(panel,0,3,"ADX / Vol",text_size=size.tiny)
+    table.cell(panel,1,3,str.tostring(adx,"#.0")+" / "+(na(vRatio)?"n/a":str.tostring(vRatio,"#.00")+"x"),text_size=size.tiny)
+    table.cell(panel,0,4,"Support / Resist",text_size=size.tiny)
+    table.cell(panel,1,4,(na(support)?"n/a":str.tostring(support,format.mintick))+" / "+(na(resistance)?"n/a":str.tostring(resistance,format.mintick)),text_size=size.tiny)
 if barstate.islast and not showPanel
-    table.clear(panel, 0, 0, 1, 3)
+    table.clear(panel,0,0,1,4)
 
-alertcondition(buySignal, title="SPII BUY — first quality entry", message="SPII chart-derived BUY first eligible entry on {{ticker}} {{interval}}. Check invalidation and risk.")
-alertcondition(sellSignal, title="SPII SELL — first quality entry", message="SPII chart-derived SELL first eligible entry on {{ticker}} {{interval}}. Check invalidation and risk.")
-alertcondition(trapSell, title="SPII confirmed top sweep trap", message="SPII top sweep, retest and renewed downside confirmed on {{ticker}} {{interval}}. Chart-only hypothesis.")
-alertcondition(trapBuy, title="SPII confirmed bottom sweep trap", message="SPII bottom sweep, retest and renewed upside confirmed on {{ticker}} {{interval}}. Chart-only hypothesis.")
-alertcondition(sideWarning, title="SPII early sideways / expansion risk", message="SPII compression warning on {{ticker}} {{interval}}. Volatility may expand; direction is unknown.")
+alertcondition(firstBuy,title="SPII first confirmed uptrend entry",message="SPII first eligible BUY trend entry on {{ticker}} {{interval}}. Confirm risk.")
+alertcondition(firstSell,title="SPII first confirmed downtrend entry",message="SPII first eligible SELL trend entry on {{ticker}} {{interval}}. Confirm risk.")
+alertcondition(buyCont or buySupport,title="SPII quality BUY",message="SPII quality BUY continuation or support reclaim on {{ticker}} {{interval}}.")
+alertcondition(sellCont or sellRes,title="SPII quality SELL",message="SPII quality SELL continuation or resistance rejection on {{ticker}} {{interval}}.")
+alertcondition(trapSell,title="SPII confirmed top-side trap",message="SPII sweep, separate retest and renewed downside confirmed on {{ticker}} {{interval}}.")
+alertcondition(trapBuy,title="SPII confirmed bottom-side trap",message="SPII sweep, separate retest and renewed upside confirmed on {{ticker}} {{interval}}.")
+alertcondition(sidewaysStart,title="SPII sideways begins",message="SPII compression detected on {{ticker}} {{interval}}. Expansion may follow; direction unknown.")
+alertcondition(rangeUp,title="SPII range breakout",message="SPII confirmed range breakout up on {{ticker}} {{interval}}.")
+alertcondition(rangeDown,title="SPII range breakdown",message="SPII confirmed range breakdown on {{ticker}} {{interval}}.")
+alertcondition(spike,title="SPII volatility spike",message="SPII abnormal candle range and volume on {{ticker}} {{interval}}. Not an entry by itself.")
+alertcondition(doubleTop,title="SPII double top confirmed",message="SPII two similar confirmed highs and neckline break on {{ticker}} {{interval}}.")
+alertcondition(doubleBottom,title="SPII double bottom confirmed",message="SPII two similar confirmed lows and neckline break on {{ticker}} {{interval}}.")
