@@ -108,10 +108,39 @@ No external component is accepted as a production signal solely because it is po
 - include fees, spread, slippage, BUY/SELL split, sample size, net expectancy, profit factor and drawdown;
 - validate on untouched chronological out-of-sample windows and across market regimes.
 
+
+## Candidate 1 implementation record — ranked liquidity pools
+
+Implementation commit: `e7d465eb08497c70f2d655422c91d5d47c4d535e`
+File: `tradingview/SPII_MASTER_v2_0_Quality_Intelligence_Chart.pine`
+Branch: `experiment/spii-supertrend-utbot`
+
+Implemented as an additive chart-context layer:
+- Stores a bounded rolling set of confirmed pivot highs and lows (default 12 per side).
+- Clusters pivots within a configurable ATR tolerance (default 0.25 ATR).
+- Expires candidates outside the configurable bar lookback (default 240 bars).
+- Ranks qualifying clusters by touch count, then nearest distance to current price.
+- Requires at least two clustered confirmed pivots by default.
+- Displays the nearest ranked equal-high / equal-low candidate and touch counts in the panel.
+- Uses no lookahead and does not backdate a pivot; a pivot is only inserted after Pine confirms it.
+- Labels these as chart-derived liquidity candidates, not verified resting orders or institutional activity.
+- Does not add a new BUY/SELL vote or alter the existing signal conditions. Existing support/resistance and trap logic remain intact. Existing EMA 9/21 + ATR Paper Bot remains untouched.
+
+Static checks performed on the committed source:
+- Pine v6 directive and indicator declaration present.
+- New inputs, bounded pivot storage, age filter, ATR clustering, plots and panel expansion present.
+- Existing MTF requests retain `lookahead_off`.
+- Balanced delimiters and expected source structure verified.
+- These are source-level checks only; they are NOT a TradingView compiler/runtime pass.
+
+Backtest status: NOT RUN. No verified BTCUSDT historical OHLCV dataset, reproducible TradingView Strategy Tester run, or independent execution engine result was available in this task context. A defensible before/after backtest must use identical symbol, timeframe, date window, fees, spread/slippage, and chronological out-of-sample periods. Do not infer performance or win rate from the cluster touch count.
+
+Acceptance status: IMPLEMENTED; STATIC CHECKS PASSED; TRADINGVIEW COMPILE PENDING; BACKTEST PENDING; NOT APPROVED FOR PRODUCTION.
+
 ## Current status
 - Initial repository/source review: DONE for the sources listed above.
 - Research register: created on experiment branch.
-- New external logic integrated into SPII source from these repositories: NOT YET. This is intentional until the first candidate is fully mapped against existing SPII to prevent duplication and untested regressions.
+- Candidate 1 (ranked equal-high/equal-low liquidity pool clustering): implemented additively on the experiment branch; static checks passed; TradingView compile and historical backtest remain pending. It does not alter existing entry signals.
 - Supertrend + UT-style draft filters: PR #3, OFF by default; TradingView compile and backtest pending.
 - No 95% win-rate or profitability claim.
 - Existing EMA 9/21 + ATR Paper Bot unchanged; no live trading.
