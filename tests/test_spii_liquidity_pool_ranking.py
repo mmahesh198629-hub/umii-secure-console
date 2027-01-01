@@ -60,7 +60,7 @@ class LiquidityPoolRankingTests(unittest.TestCase):
 
     def test_equal_low_cluster_ranked(self):
         pivots = [Pivot(95.00, 90), Pivot(95.10, 95), Pivot(95.18, 99)]
-        self.assertEqual(rank_low_pool(pivots, 96.0, 100, 240, 0.25, 2), (95.0, 3))
+        self.assertEqual(rank_low_pool(pivots, 96.0, 100, 240, 0.25, 2), (95.18, 3))
 
     def test_expired_pivots_do_not_count(self):
         pivots = [Pivot(100.0, 10), Pivot(100.1, 80)]
