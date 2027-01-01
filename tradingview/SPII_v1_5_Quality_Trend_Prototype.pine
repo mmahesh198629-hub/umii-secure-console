@@ -1,0 +1,146 @@
+//@version=6
+indicator("SPII v1.5 — Quality Trend & Early Risk", shorttitle="SPII v1.5", overlay=true, max_labels_count=50, max_lines_count=20)
+
+// CHART-ONLY PROTOTYPE. No UMII backend order-book, OI, funding, liquidation,
+// or cross-exchange data is available in Pine. All alerts are chart-derived hypotheses.
+
+string GT = "Major trend and quality"
+int fastLen = input.int(20, "Fast EMA", minval=5, group=GT)
+int midLen = input.int(50, "Middle EMA", minval=20, group=GT)
+int majorLen = input.int(200, "Major EMA", minval=50, group=GT)
+int adxLen = input.int(14, "ADX length", minval=5, group=GT)
+float adxMin = input.float(18, "Trend ADX threshold", minval=8, maxval=40, step=0.5, group=GT)
+float volMin = input.float(0.85, "Trend participation minimum (x)", minval=0.3, maxval=3, step=0.05, group=GT)
+int cooldown = input.int(12, "Minimum bars between entries", minval=2, maxval=100, group=GT)
+bool continuationOn = input.bool(true, "Allow major-trend continuation entries", group=GT)
+
+string GR = "Support / resistance and traps"
+int levelLen = input.int(40, "Significant range lookback", minval=12, maxval=200, group=GR)
+float sweepWickMin = input.float(0.45, "Sweep rejection wick ratio", minval=0.2, maxval=0.9, step=0.05, group=GR)
+float sweepVolMin = input.float(1.15, "Sweep volume minimum (x)", minval=0.5, maxval=4, step=0.05, group=GR)
+int trapConfirmBars = input.int(6, "Maximum bars to confirm second leg", minval=2, maxval=15, group=GR)
+bool showLevels = input.bool(true, "Show significant support / resistance", group=GR)
+
+string GS = "Early sideways / spike risk"
+int bbLen = input.int(20, "Compression lookback", minval=10, maxval=50, group=GS)
+float bbMult = input.float(2.0, "Band deviation", minval=1, maxval=3, step=0.1, group=GS)
+float widthPctMax = input.float(1.8, "Narrow band width (%)", minval=0.3, maxval=8, step=0.1, group=GS)
+float atrRatioMax = input.float(0.85, "Low ATR vs average", minval=0.3, maxval=1.2, step=0.05, group=GS)
+bool showPanel = input.bool(true, "Show compact decision panel", group=GS)
+
+float emaFast = ta.ema(close, fastLen)
+float emaMid = ta.ema(close, midLen)
+float emaMajor = ta.ema(close, majorLen)
+[diPlus, diMinus, adx] = ta.dmi(adxLen, adxLen)
+float atr = ta.atr(14)
+float atrAvg = ta.sma(atr, 50)
+float atrRatio = atrAvg > 0 ? atr / atrAvg : na
+float volAvg = ta.sma(volume, 20)
+float volRatio = volAvg > 0 ? volume / volAvg : na
+float priorHigh = ta.highest(high[1], levelLen)
+float priorLow = ta.lowest(low[1], levelLen)
+float candleRange = math.max(high - low, syminfo.mintick)
+float upperWick = (high - math.max(open, close)) / candleRange
+float lowerWick = (math.min(open, close) - low) / candleRange
+
+// Significant levels are confirmed only after the pivot's right-side bars complete.
+float pHigh = ta.pivothigh(high, 5, 5)
+float pLow = ta.pivotlow(low, 5, 5)
+var float resistance = na
+var float support = na
+if not na(pHigh)
+    resistance := pHigh
+if not na(pLow)
+    support := pLow
+
+bool majorUp = emaFast > emaMid and emaMid > emaMajor and close > emaMid and diPlus > diMinus and adx >= adxMin
+bool majorDown = emaFast < emaMid and emaMid < emaMajor and close < emaMid and diMinus > diPlus and adx >= adxMin
+bool participation = not na(volRatio) and volRatio >= volMin
+
+// Early trend entry: first confirmed close out of a meaningful prior range.
+// Continuation entry: pullback tests fast EMA and closes back in trend direction.
+bool earlyBuy = majorUp and close > priorHigh and close > open and participation
+bool earlySell = majorDown and close < priorLow and close < open and participation
+bool continuationBuy = continuationOn and majorUp and low <= emaFast and close > emaFast and close > high[1] and close > open and participation
+bool continuationSell = continuationOn and majorDown and high >= emaFast and close < emaFast and close < low[1] and close < open and participation
+
+var int lastEntryBar = na
+bool entryReady = na(lastEntryBar) or bar_index - lastEntryBar >= cooldown
+bool buySignal = barstate.isconfirmed and entryReady and (earlyBuy or continuationBuy)
+bool sellSignal = barstate.isconfirmed and entryReady and (earlySell or continuationSell)
+if buySignal or sellSignal
+    lastEntryBar := bar_index
+
+// Early compression warning: narrow Bollinger width + contracting ATR + weak ADX.
+// It warns of a possible expansion, not its direction and not a guaranteed spike.
+float bbBasis = ta.sma(close, bbLen)
+float bbDev = ta.stdev(close, bbLen) * bbMult
+float bbWidthPct = bbBasis != 0 ? (2 * bbDev / bbBasis) * 100 : na
+bool sidewaysRisk = barstate.isconfirmed and bbWidthPct <= widthPctMax and atrRatio <= atrRatioMax and adx < adxMin
+
+// Two-stage trap hypothesis: first sweep a significant boundary with a rejection wick
+// and participation, then confirm a second leg through the sweep candle extreme.
+bool upperSweep = barstate.isconfirmed and high > priorHigh and close < priorHigh and upperWick >= sweepWickMin and participation and volRatio >= sweepVolMin
+bool lowerSweep = barstate.isconfirmed and low < priorLow and close > priorLow and lowerWick >= sweepWickMin and participation and volRatio >= sweepVolMin
+var int upperSweepBar = na
+var float upperSweepLow = na
+var int lowerSweepBar = na
+var float lowerSweepHigh = na
+if upperSweep
+    upperSweepBar := bar_index
+    upperSweepLow := low
+if lowerSweep
+    lowerSweepBar := bar_index
+    lowerSweepHigh := high
+bool upperTrapConfirmed = not na(upperSweepBar) and bar_index > upperSweepBar and bar_index - upperSweepBar <= trapConfirmBars and close < upperSweepLow and close < open
+bool lowerTrapConfirmed = not na(lowerSweepBar) and bar_index > lowerSweepBar and bar_index - lowerSweepBar <= trapConfirmBars and close > lowerSweepHigh and close > open
+bool trapSell = barstate.isconfirmed and upperTrapConfirmed and not sellSignal and not buySignal
+bool trapBuy = barstate.isconfirmed and lowerTrapConfirmed and not sellSignal and not buySignal
+if trapSell
+    upperSweepBar := na
+    upperSweepLow := na
+if trapBuy
+    lowerSweepBar := na
+    lowerSweepHigh := na
+if not na(upperSweepBar) and bar_index - upperSweepBar > trapConfirmBars
+    upperSweepBar := na
+    upperSweepLow := na
+if not na(lowerSweepBar) and bar_index - lowerSweepBar > trapConfirmBars
+    lowerSweepBar := na
+    lowerSweepHigh := na
+
+string regime = majorUp ? "MAJOR UPTREND" : majorDown ? "MAJOR DOWNTREND" : sidewaysRisk ? "SIDEWAYS / EXPANSION RISK" : "TRANSITION"
+string decision = buySignal ? (earlyBuy ? "EARLY BUY" : "TREND BUY") : sellSignal ? (earlySell ? "EARLY SELL" : "TREND SELL") : trapSell ? "TRAP CONFIRMED — DOWN" : trapBuy ? "TRAP CONFIRMED — UP" : sidewaysRisk ? "WAIT — SIDEWAYS RISK" : "WAIT — NO SETUP"
+
+plot(emaFast, "Fast EMA", color=color.teal, linewidth=2)
+plot(emaMid, "Middle EMA", color=color.orange, linewidth=2)
+plot(emaMajor, "Major EMA", color=color.new(color.blue, 20), linewidth=2)
+plot(showLevels ? resistance : na, "Confirmed resistance", color=color.new(color.red, 25), style=plot.style_linebr)
+plot(showLevels ? support : na, "Confirmed support", color=color.new(color.aqua, 20), style=plot.style_linebr)
+
+plotshape(buySignal, title="SPII BUY", text="BUY", style=shape.labelup, location=location.belowbar, color=color.rgb(0, 155, 95), textcolor=color.white, size=size.small)
+plotshape(sellSignal, title="SPII SELL", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.rgb(190, 25, 50), textcolor=color.white, size=size.small)
+plotshape(trapSell, title="SPII confirmed downside trap", text="TRAP ↓", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.small)
+plotshape(trapBuy, title="SPII confirmed upside trap", text="TRAP ↑", style=shape.labelup, location=location.belowbar, color=color.aqua, textcolor=color.black, size=size.small)
+plotshape(sidewaysRisk and not sidewaysRisk[1], title="SPII early sideways warning", text="SIDEWAYS\nRISK", style=shape.labeldown, location=location.top, color=color.yellow, textcolor=color.black, size=size.tiny)
+
+var table panel = table.new(position.top_right, 2, 5, border_width=1)
+if barstate.islast and showPanel
+    table.cell(panel, 0, 0, "SPII v1.5", bgcolor=color.navy, text_color=color.white)
+    table.cell(panel, 1, 0, regime, bgcolor=majorUp ? color.green : majorDown ? color.red : color.gray, text_color=color.white)
+    table.cell(panel, 0, 1, "Decision")
+    table.cell(panel, 1, 1, decision, bgcolor=buySignal ? color.green : sellSignal or trapSell ? color.red : color.gray, text_color=color.white)
+    table.cell(panel, 0, 2, "Trend bias")
+    table.cell(panel, 1, 2, majorUp ? "BUY BIAS" : majorDown ? "SELL BIAS" : "NOT CONFIRMED")
+    table.cell(panel, 0, 3, "ADX / Volume")
+    table.cell(panel, 1, 3, str.tostring(adx, "#.0") + " / " + (na(volRatio) ? "n/a" : str.tostring(volRatio, "#.00") + "x"))
+    table.cell(panel, 0, 4, "BB width / ATR")
+    table.cell(panel, 1, 4, str.tostring(bbWidthPct, "#.00") + "% / " + str.tostring(atrRatio, "#.00") + "x")
+if barstate.islast and not showPanel
+    table.clear(panel, 0, 0, 1, 4)
+
+alertcondition(buySignal, title="SPII BUY — quality trend", message="SPII chart-derived BUY setup on {{ticker}} {{interval}}. Verify risk and invalidation.")
+alertcondition(sellSignal, title="SPII SELL — quality trend", message="SPII chart-derived SELL setup on {{ticker}} {{interval}}. Verify risk and invalidation.")
+alertcondition(trapSell, title="SPII confirmed downside trap", message="SPII two-stage downside trap hypothesis confirmed on {{ticker}} {{interval}}. Verify independently.")
+alertcondition(trapBuy, title="SPII confirmed upside trap", message="SPII two-stage upside trap hypothesis confirmed on {{ticker}} {{interval}}. Verify independently.")
+alertcondition(sidewaysRisk and not sidewaysRisk[1], title="SPII early sideways / expansion risk", message="SPII compression and low-volatility warning on {{ticker}} {{interval}}. Expansion may follow; direction unknown.")
