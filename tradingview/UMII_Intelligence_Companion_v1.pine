@@ -125,7 +125,7 @@ plotshape(trapBuy, title="Potential bullish trap", text="TRAP\nBUY", style=shape
 var table panel = table.new(position.top_right, 2, 4, border_width=1)
 if barstate.islast and showPanel
     string regime = upBias and adx >= adxFloor ? "UPTREND" : downBias and adx >= adxFloor ? "DOWNTREND" : adx < 18 and emaGap < 0.25 ? "SIDEWAYS" : "TRANSITION"
-    string decision = trendBuy ? "NEW TREND BUY" : trendSell ? "NEW TREND SELL" : topFirst ? "TOP WATCH" : bottomFirst ? "BOTTOM WATCH" : bearTrapFirst ? "BEAR TRAP WATCH" : bullTrapFirst ? "BULL TRAP WATCH" : "WAIT"
+    string decision = trendBuy ? "NEW TREND BUY" : trendSell ? "NEW TREND SELL" : topWarn ? "TOP WATCH" : bottomWarn ? "BOTTOM WATCH" : trapSell ? "BEAR TRAP WATCH" : trapBuy ? "BULL TRAP WATCH" : "WAIT"
     table.cell(panel, 0, 0, "UMII v1.3", bgcolor=color.navy, text_color=color.white)
     table.cell(panel, 1, 0, regime, bgcolor=color.navy, text_color=color.white)
     table.cell(panel, 0, 1, "Current state")
