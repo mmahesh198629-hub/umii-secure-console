@@ -58,8 +58,8 @@ float barRange = math.max(high - low, syminfo.mintick)
 float upperWickRatio = (high - math.max(open, close)) / barRange
 float lowerWickRatio = (math.min(open, close) - low) / barRange
 
-// MTF direction. 1s/5s are optional micro context; lower-timeframe security values
-// on a higher chart are sampled intrabars, not a complete tick/order-flow reconstruction.
+// Essential-plan compatible MTF direction: 1m / 5m / 15m only.
+// No seconds-based requests are made, so the script does not require Plus/Ultimate seconds access.
 f_bias(int fastN, int slowN) =>
     float f = ta.ema(close, fastN)
     float s = ta.ema(close, slowN)
