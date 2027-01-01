@@ -35,3 +35,13 @@ UMII Secure Market Intelligence Console
 - Cron Job 6 remained active and the latest eight recorded executions (07:26 through 07:47 UTC) all reported succeeded.
 - Observation 1219 is the latest verified observation at the time of this check.
 - This confirms the scheduler -> audit -> intelligence -> paper decision -> outcome audit path. It does not establish predictive profitability, always-on WebSocket coverage, or live-trading readiness.
+
+
+## TradingView UMII Intelligence Companion validation
+
+- Source: `tradingview/UMII_Intelligence_Companion_v1.pine` (script title v1.3).
+- Corrected the status panel so TOP/BOTTOM/TRAP watch labels are shown only when the corresponding mode-filtered, cooldown-eligible signal is actually active. Previously, the panel could display a raw pattern even when the selected mode suppressed that signal.
+- Static source checks passed: Pine v6 directive, indicator declaration, DMI tuple, confirmed-bar signal guards, alert declarations, balanced braces/parentheses, and panel signal/mode consistency.
+- Commit: `ba79e7a4666aaca99548fe816f8d537919375ca8`.
+- Limitation: TradingView's Pine Editor compiler/runtime is not available through this repository connection. A genuine TradingView compile and chart-runtime test remains pending; static checks must not be represented as a Pine compile pass.
+- No strategy orders or live trading were added. This remains an indicator-only chart companion; backend order-book, OI, funding, liquidation and cross-exchange data are not directly available to Pine.
