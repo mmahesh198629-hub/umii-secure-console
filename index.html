@@ -44,6 +44,10 @@ button:disabled{opacity:.6}.secondary{background:#475569}.hidden{display:none}pr
 <iframe id="btcChart" title="BTCUSDT TradingView market chart" src="https://www.tradingview.com/widgetembed/?symbol=BINANCE%3ABTCUSDT.P&interval=15&hidesidetoolbar=0&symboledit=0&saveimage=0&toolbarbg=f1f3f6&theme=light&style=1&timezone=Etc%2FUTC&withdateranges=1&hideideas=1&studies=%5B%5D" style="width:100%;height:100%;border:0" loading="lazy" referrerpolicy="no-referrer"></iframe>
 </div>
 <div id="intelPanel" class="note" style="margin-top:12px">Intelligence scan not run in this session. Run the BTC/USDT Intelligence Scan above to display its latest decision and evidence summary here.</div>
+<div id="scheduledIntelPanel" class="note" style="margin-top:10px">
+<strong>Scheduled UMII Intelligence</strong><br>
+Waiting for the latest authenticated scheduler observation. This panel refreshes the saved result; it does not start a scan.
+</div>
 <hr style="margin:24px 0;border:0;border-top:1px solid #dbe3ee">
 <h2>Historical BTC Data (90 Days)</h2>
 <p class="hint">Collects completed one-minute BTCUSDT candles from Binance Futures into a separate historical data store. This is a one-time/manual import; it does not start trading or change the existing Paper Bot.</p>
@@ -76,6 +80,25 @@ let token=null,refreshToken=null;const el=id=>document.getElementById(id);
 async function refreshAuth(){if(!refreshToken)throw new Error("Session expired. Please sign in again.");const r=await fetch(PROJECT+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY},body:JSON.stringify({refresh_token:refreshToken})});const d=await r.json();if(!r.ok||!d.access_token)throw new Error(d.msg||d.message||"Session expired. Please sign in again.");token=d.access_token;refreshToken=d.refresh_token||refreshToken;return token;}
 async function authFetch(url,options){let r=await fetch(url,options);if(r.status===401&&refreshToken){await refreshAuth();const headers={...(options.headers||{}),Authorization:"Bearer "+token};r=await fetch(url,{...options,headers});}return r;}
 const show=x=>el("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
+let scheduledIntelTimer=null;
+async function loadScheduledIntel(){
+ if(!token)return;
+ const panel=el("scheduledIntelPanel");
+ try{
+  const r=await authFetch(PROJECT+"/functions/v1/umii-intelligence-latest",{method:"GET",headers:{"apikey":KEY,"Authorization":"Bearer "+token}});
+  const d=await r.json();
+  if(!r.ok||!d.ok)throw new Error(d.error||"Latest observation unavailable");
+  const o=d.observation;
+  if(!o){panel.textContent="Scheduled UMII Intelligence | No saved observation yet.";return;}
+  const risks=(o.risk_flags||[]).join(", ")||"None reported";
+  panel.textContent="Scheduled UMII Intelligence | Latest saved observation #"+o.id+
+   " | Decision: "+(o.decision||"—")+" | Pattern: "+(o.pattern||"NONE")+
+   " | Direction: "+(o.direction||"—")+" | Confidence: "+(o.confidence_score??"—")+
+   " | Data quality: "+(o.data_quality||"unknown")+" | Risk flags: "+risks+
+   " | Observed: "+(o.observed_at||"unknown")+
+   " | Auto-refresh: every 60 seconds (reads saved result only; scheduler runs independently).";
+ }catch(e){panel.textContent="Scheduled UMII Intelligence | Refresh failed: "+e.message;}
+}
 let latestIntelSummaryText="";
 el("copyIntelSummaryBtn").onclick=async()=>{if(!latestIntelSummaryText)return;const b=el("copyIntelSummaryBtn");try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(latestIntelSummaryText);}else{const t=document.createElement("textarea");t.value=latestIntelSummaryText;t.setAttribute("readonly","");t.style.position="fixed";t.style.opacity="0";document.body.appendChild(t);t.select();if(!document.execCommand("copy"))throw new Error("Copy was blocked by the browser");t.remove();}b.textContent="Copied";setTimeout(()=>b.textContent="Copy Summary",1600);}catch(e){b.textContent="Copy unavailable";setTimeout(()=>b.textContent="Copy Summary",2000);}};
 el("loginBtn").onclick=async()=>{
@@ -87,6 +110,9 @@ el("loginBtn").onclick=async()=>{
  token=d.access_token;refreshToken=d.refresh_token;if(!token||!refreshToken)throw new Error("Login did not return a complete session.");
  el("login").classList.add("hidden");el("work").classList.remove("hidden");el("signed").textContent="Signed in as "+(d.user?.email||email);el("password").value="";
  show("Login successful. Ready to collect data.");
+ loadScheduledIntel();
+ if(scheduledIntelTimer)clearInterval(scheduledIntelTimer);
+ scheduledIntelTimer=setInterval(loadScheduledIntel,60000);
  }catch(e){show("Login error: "+e.message)}finally{el("loginBtn").disabled=false}};
 el("runBtn").onclick=async()=>{
  if(!token){show("Please sign in again.");return}const pair=el("pair").value.trim().toUpperCase();
@@ -178,5 +204,5 @@ el("backtestBtn").onclick=()=>paperAction("backtest",{},"backtestBtn");
 el("paperStartBtn").onclick=()=>paperAction("start",{},"paperStartBtn");
 el("paperCycleBtn").onclick=()=>paperAction("paper_cycle",{},"paperCycleBtn");
 el("paperStopBtn").onclick=()=>paperAction("stop",{},"paperStopBtn");
-el("logoutBtn").onclick=()=>{token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
+el("logoutBtn").onclick=()=>{if(scheduledIntelTimer)clearInterval(scheduledIntelTimer);scheduledIntelTimer=null;token=null;el("work").classList.add("hidden");el("login").classList.remove("hidden");show("Signed out; session token cleared from this page.")};
 </script></body></html>
