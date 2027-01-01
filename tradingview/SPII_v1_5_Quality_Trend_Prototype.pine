@@ -27,7 +27,7 @@ float bbMult = input.float(2.0, "Band deviation", minval=1, maxval=3, step=0.1, 
 float widthPctMax = input.float(1.8, "Narrow band width (%)", minval=0.3, maxval=8, step=0.1, group=GS)
 float atrRatioMax = input.float(0.85, "Low ATR vs average", minval=0.3, maxval=1.2, step=0.05, group=GS)
 bool showPanel = input.bool(true, "Show compact decision panel", group=GS)
-int warningCooldown = input.int(30, "Sideways warning cooldown (bars)", minval=5, maxval=200, group=GS)
+
 
 float emaFast = ta.ema(close, fastLen)
 float emaMid = ta.ema(close, midLen)
@@ -78,10 +78,12 @@ float bbBasis = ta.sma(close, bbLen)
 float bbDev = ta.stdev(close, bbLen) * bbMult
 float bbWidthPct = bbBasis != 0 ? (2 * bbDev / bbBasis) * 100 : na
 bool sidewaysRisk = barstate.isconfirmed and bbWidthPct <= widthPctMax and atrRatio <= atrRatioMax and adx < adxMin
-var int lastSidewaysWarningBar = na
-bool sidewaysWarning = sidewaysRisk and (na(lastSidewaysWarningBar) or bar_index - lastSidewaysWarningBar >= warningCooldown)
+var bool sidewaysEpisodeActive = false
+bool sidewaysWarning = sidewaysRisk and not sidewaysEpisodeActive
 if barstate.isconfirmed and sidewaysWarning
-    lastSidewaysWarningBar := bar_index
+    sidewaysEpisodeActive := true
+if barstate.isconfirmed and not sidewaysRisk
+    sidewaysEpisodeActive := false
 
 // Two-stage trap hypothesis: first sweep a significant boundary with a rejection wick
 // and participation, then confirm a second leg through the sweep candle extreme.
@@ -99,8 +101,13 @@ if lowerSweep and na(lowerSweepBar) and na(upperSweepBar)
     lowerSweepHigh := high
 bool upperTrapConfirmed = not na(upperSweepBar) and bar_index > upperSweepBar and bar_index - upperSweepBar <= trapConfirmBars and close < upperSweepLow and close < open
 bool lowerTrapConfirmed = not na(lowerSweepBar) and bar_index > lowerSweepBar and bar_index - lowerSweepBar <= trapConfirmBars and close > lowerSweepHigh and close > open
-bool trapSell = barstate.isconfirmed and upperTrapConfirmed and not sellSignal and not buySignal
-bool trapBuy = barstate.isconfirmed and lowerTrapConfirmed and not sellSignal and not buySignal
+var int lastTrapSignalBar = na
+int trapSignalCooldown = input.int(40, "Bars between confirmed trap labels", minval=5, maxval=200, group=GR)
+bool trapSignalReady = na(lastTrapSignalBar) or bar_index - lastTrapSignalBar >= trapSignalCooldown
+bool trapSell = barstate.isconfirmed and upperTrapConfirmed and trapSignalReady and not sellSignal and not buySignal
+bool trapBuy = barstate.isconfirmed and lowerTrapConfirmed and trapSignalReady and not sellSignal and not buySignal
+if trapSell or trapBuy
+    lastTrapSignalBar := bar_index
 if trapSell
     upperSweepBar := na
     upperSweepLow := na
@@ -125,8 +132,8 @@ plot(showLevels ? support : na, "Confirmed support", color=color.new(color.aqua,
 
 plotshape(buySignal, title="SPII BUY", text="BUY", style=shape.labelup, location=location.belowbar, color=color.rgb(0, 155, 95), textcolor=color.white, size=size.small)
 plotshape(sellSignal, title="SPII SELL", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.rgb(190, 25, 50), textcolor=color.white, size=size.small)
-plotshape(trapSell, title="SPII confirmed downside trap", text="TRAP ↓", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.small)
-plotshape(trapBuy, title="SPII confirmed upside trap", text="TRAP ↑", style=shape.labelup, location=location.belowbar, color=color.aqua, textcolor=color.black, size=size.small)
+plotshape(trapSell, title="SPII confirmed downside trap", text="TRAP↓", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.tiny)
+plotshape(trapBuy, title="SPII confirmed upside trap", text="TRAP↑", style=shape.labelup, location=location.belowbar, color=color.aqua, textcolor=color.black, size=size.tiny)
 plotshape(sidewaysWarning, title="SPII early sideways warning", text="SIDEWAYS RISK", style=shape.labeldown, location=location.abovebar, color=color.yellow, textcolor=color.black, size=size.tiny)
 
 var table panel = table.new(position.middle_right, 2, 4, border_width=1)
