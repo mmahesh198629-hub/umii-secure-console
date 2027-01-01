@@ -13,7 +13,6 @@ int dmiLen = input.int(14, "DMI / ADX length", minval=5, group=G_TREND)
 float adxMin = input.float(20, "Minimum trend ADX", minval=8, maxval=45, step=0.5, group=G_TREND)
 float minVolumeRatio = input.float(1.0, "Entry volume ratio", minval=0.3, maxval=4, step=0.05, group=G_TREND)
 int entryCooldown = input.int(20, "Entry cooldown bars", minval=3, maxval=200, group=G_TREND)
-bool useMicroConfirm = input.bool(false, "Use 1s / 5s micro confirmation (availability varies)", group=G_TREND)
 
 string G_MTF = "2. Multi-timeframe context"
 bool useMtf = input.bool(true, "Require 1m / 5m / 15m alignment", group=G_MTF)
@@ -69,12 +68,8 @@ f_bias(int fastN, int slowN) =>
 int bias1m = request.security(syminfo.tickerid, "1", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
 int bias5m = request.security(syminfo.tickerid, "5", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
 int bias15m = request.security(syminfo.tickerid, "15", f_bias(mtfFast, mtfSlow), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-int bias1s = request.security(syminfo.tickerid, "1S", f_bias(5, 13), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-int bias5s = request.security(syminfo.tickerid, "5S", f_bias(5, 13), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
 bool mtfBuy = not useMtf or (bias1m == 1 and bias5m == 1 and bias15m == 1)
 bool mtfSell = not useMtf or (bias1m == -1 and bias5m == -1 and bias15m == -1)
-bool microBuyOk = not useMicroConfirm or (bias1s == 1 and bias5s == 1)
-bool microSellOk = not useMicroConfirm or (bias1s == -1 and bias5s == -1)
 
 // Major trend regime and stable structure levels.
 bool majorUp = emaFast > emaMid and emaMid > emaMajor and close > emaMid and diPlus > diMinus and adx >= adxMin
@@ -107,8 +102,8 @@ var int lastEntrySide = 0
 bool entryReady = na(lastEntryBar) or bar_index - lastEntryBar >= entryCooldown
 bool rawBuy = firstBuyBreak or buyPullbackReject or supportReclaim
 bool rawSell = firstSellBreak or sellPullbackReject or resistanceReject
-bool buySignal = barstate.isconfirmed and entryReady and rawBuy and mtfBuy and microBuyOk and not rawSell
-bool sellSignal = barstate.isconfirmed and entryReady and rawSell and mtfSell and microSellOk and not rawBuy
+bool buySignal = barstate.isconfirmed and entryReady and rawBuy and mtfBuy and not rawSell
+bool sellSignal = barstate.isconfirmed and entryReady and rawSell and mtfSell and not rawBuy
 if buySignal
     lastEntryBar := bar_index
     lastEntrySide := 1
