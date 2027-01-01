@@ -42,6 +42,14 @@ bool showEma=input.bool(true,"Show EMAs",group=F)
 bool showLevels=input.bool(true,"Show support / resistance",group=F)
 int maxLabels=input.int(8,"Maximum recent event labels",minval=3,maxval=20,group=F)
 
+
+string H="8. Ranked liquidity pools (experimental)"
+bool showPools=input.bool(true,"Show ranked equal-high / equal-low pools",group=H)
+int poolLookback=input.int(240,"Pool candidate age (bars)",minval=30,maxval=2000,group=H)
+int poolMinTouches=input.int(2,"Minimum clustered pivot touches",minval=2,maxval=6,group=H)
+int poolCapacity=input.int(12,"Stored confirmed pivots per side",minval=4,maxval=20,group=H)
+float poolAtrTolerance=input.float(0.25,"Clustering tolerance (ATR)",minval=0.05,maxval=1,step=0.05,group=H)
+
 string G="7. Experimental confirmations (OFF by default)"
 bool useSupertrendFilter=input.bool(false,"Require Supertrend direction",group=G)
 int stAtrLen=input.int(10,"Supertrend ATR length",minval=2,maxval=50,group=G)
@@ -99,6 +107,69 @@ if not na(pl)
     support:=pl
 bool nearSup=not na(support) and math.abs(close-support)<=atr*levelAtr
 bool nearRes=not na(resistance) and math.abs(close-resistance)<=atr*levelAtr
+
+
+// Ranked equal-high / equal-low liquidity candidates.
+// These are chart-derived pivot clusters, NOT verified resting orders.
+// A pivot enters the arrays only after right-side confirmation; no backdating.
+var float[] highPoolPrices=array.new_float()
+var int[] highPoolBars=array.new_int()
+var float[] lowPoolPrices=array.new_float()
+var int[] lowPoolBars=array.new_int()
+if not na(ph)
+    array.push(highPoolPrices,ph)
+    array.push(highPoolBars,bar_index)
+    if array.size(highPoolPrices)>poolCapacity
+        array.shift(highPoolPrices)
+        array.shift(highPoolBars)
+if not na(pl)
+    array.push(lowPoolPrices,pl)
+    array.push(lowPoolBars,bar_index)
+    if array.size(lowPoolPrices)>poolCapacity
+        array.shift(lowPoolPrices)
+        array.shift(lowPoolBars)
+
+float highPoolLevel=na
+float lowPoolLevel=na
+int highPoolTouches=0
+int lowPoolTouches=0
+float highPoolDistance=na
+float lowPoolDistance=na
+float poolTolerance=atr*poolAtrTolerance
+if array.size(highPoolPrices)>0
+    for i=0 to array.size(highPoolPrices)-1
+        float candidate=array.get(highPoolPrices,i)
+        int candidateBar=array.get(highPoolBars,i)
+        if bar_index-candidateBar<=poolLookback and candidate>close
+            int touches=0
+            for j=0 to array.size(highPoolPrices)-1
+                float other=array.get(highPoolPrices,j)
+                int otherBar=array.get(highPoolBars,j)
+                if bar_index-otherBar<=poolLookback and math.abs(other-candidate)<=poolTolerance
+                    touches+=1
+            float distance=candidate-close
+            if touches>=poolMinTouches and (touches>highPoolTouches or (touches==highPoolTouches and (na(highPoolDistance) or distance<highPoolDistance)))
+                highPoolLevel:=candidate
+                highPoolTouches:=touches
+                highPoolDistance:=distance
+if array.size(lowPoolPrices)>0
+    for i=0 to array.size(lowPoolPrices)-1
+        float candidate=array.get(lowPoolPrices,i)
+        int candidateBar=array.get(lowPoolBars,i)
+        if bar_index-candidateBar<=poolLookback and candidate<close
+            int touches=0
+            for j=0 to array.size(lowPoolPrices)-1
+                float other=array.get(lowPoolPrices,j)
+                int otherBar=array.get(lowPoolBars,j)
+                if bar_index-otherBar<=poolLookback and math.abs(other-candidate)<=poolTolerance
+                    touches+=1
+            float distance=close-candidate
+            if touches>=poolMinTouches and (touches>lowPoolTouches or (touches==lowPoolTouches and (na(lowPoolDistance) or distance<lowPoolDistance)))
+                lowPoolLevel:=candidate
+                lowPoolTouches:=touches
+                lowPoolDistance:=distance
+bool nearHighPool=not na(highPoolLevel) and highPoolDistance<=atr*levelAtr
+bool nearLowPool=not na(lowPoolLevel) and lowPoolDistance<=atr*levelAtr
 
 // Early trend ignition: structure break, directional flow, rising strength and participation.
 // EMA200 alignment is deliberately not required at ignition, to avoid late signals.
@@ -274,12 +345,14 @@ plot(showEma?em:na,"EMA middle",color=color.orange,linewidth=2)
 plot(showEma?ej:na,"EMA major",color=color.blue,linewidth=2)
 plot(showLevels?support:na,"Confirmed support",color=color.new(color.aqua,15),style=plot.style_linebr)
 plot(showLevels?resistance:na,"Confirmed resistance",color=color.new(color.red,15),style=plot.style_linebr)
+plot(showPools?highPoolLevel:na,"Ranked equal-high liquidity candidate",color=color.new(color.fuchsia,0),linewidth=2,style=plot.style_linebr)
+plot(showPools?lowPoolLevel:na,"Ranked equal-low liquidity candidate",color=color.new(color.aqua,0),linewidth=2,style=plot.style_linebr)
 plot(showConfirmLines and useSupertrendFilter?stLine:na,"Experimental Supertrend",color=stBull?color.lime:color.red,linewidth=2,style=plot.style_linebr)
 plot(showConfirmLines and useUtBotFilter?utStop:na,"Experimental UT-style ATR stop",color=color.yellow,linewidth=1,style=plot.style_linebr)
 
 string regime=trend==1?"UPTREND":trend==-1?"DOWNTREND":compression?"SIDEWAYS":"TRANSITION"
 string decision=firstBuy?"BUY • FIRST ENTRY":firstSell?"SELL • FIRST ENTRY":buyCont or buySupport?"BUY • QUALITY ENTRY":sellCont or sellRes?"SELL • QUALITY ENTRY":trapSell?"TRAP CONFIRMED ↓":trapBuy?"TRAP CONFIRMED ↑":sidewaysStart?"SIDEWAYS START":rangeUp?"BREAKOUT ↑":rangeDown?"BREAKDOWN ↓":doubleTop?"DOUBLE TOP":doubleBottom?"DOUBLE BOTTOM":spike?"SPIKE • "+spikeDir:trend==1?"UPTREND • WAIT PULLBACK":trend==-1?"DOWNTREND • WAIT PULLBACK":"WAIT • NO SETUP"
-var table panel=table.new(position.top_right,2,6,border_width=1)
+var table panel=table.new(position.top_right,2,7,border_width=1)
 if barstate.islast and showPanel
     table.cell(panel,0,0,"SPII MASTER 3.0",bgcolor=color.navy,text_color=color.white,text_size=size.tiny)
     table.cell(panel,1,0,regime,bgcolor=trend==1?color.green:trend==-1?color.red:color.gray,text_color=color.white,text_size=size.tiny)
@@ -293,8 +366,10 @@ if barstate.islast and showPanel
     table.cell(panel,1,4,(na(support)?"n/a":str.tostring(support,format.mintick))+" / "+(na(resistance)?"n/a":str.tostring(resistance,format.mintick)),text_size=size.tiny)
     table.cell(panel,0,5,"ST / UT filters",text_size=size.tiny)
     table.cell(panel,1,5,(useSupertrendFilter?(stBull?"ST UP":"ST DOWN"):"ST OFF")+" / "+(useUtBotFilter?(close>utStop?"UT UP":"UT DOWN"):"UT OFF"),text_size=size.tiny)
+    table.cell(panel,0,6,"Liquidity pools",text_size=size.tiny)
+    table.cell(panel,1,6,"EQH "+(highPoolTouches>0?str.tostring(highPoolTouches)+"x":"—")+" / EQL "+(lowPoolTouches>0?str.tostring(lowPoolTouches)+"x":"—"),text_size=size.tiny)
 if barstate.islast and not showPanel
-    table.clear(panel,0,0,1,5)
+    table.clear(panel,0,0,1,6)
 
 alertcondition(firstBuy,title="SPII first confirmed uptrend entry",message="SPII first eligible BUY trend entry on {{ticker}} {{interval}}. Confirm risk.")
 alertcondition(firstSell,title="SPII first confirmed downtrend entry",message="SPII first eligible SELL trend entry on {{ticker}} {{interval}}. Confirm risk.")
