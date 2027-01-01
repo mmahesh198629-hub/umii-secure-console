@@ -36,13 +36,12 @@ string G_SIDE = "5. Early sideways / expansion risk"
 int bbLen = input.int(20, "Compression length", minval=10, maxval=60, group=G_SIDE)
 float bbWidthMax = input.float(1.8, "Maximum Bollinger width (%)", minval=0.2, maxval=8, step=0.1, group=G_SIDE)
 float atrCompressionMax = input.float(0.85, "ATR / ATR average maximum", minval=0.2, maxval=1.2, step=0.05, group=G_SIDE)
-int sideCooldown = input.int(30, "Sideways warning cooldown bars", minval=5, maxval=200, group=G_SIDE)
 
 string G_VIEW = "6. Clean chart"
 bool showPanel = input.bool(true, "Show compact status panel", group=G_VIEW)
 bool showEMAs = input.bool(true, "Show EMAs", group=G_VIEW)
 bool showLevels = input.bool(true, "Show latest support / resistance", group=G_VIEW)
-int keepSignalLabels = input.int(18, "Maximum recent signal labels", minval=4, maxval=40, group=G_VIEW)
+int keepSignalLabels = input.int(10, "Maximum recent signal labels", minval=4, maxval=24, group=G_VIEW)
 
 // Core chart features
 float emaFast = ta.ema(close, emaFastLen)
@@ -117,10 +116,7 @@ float bbBasis = ta.sma(close, bbLen)
 float bbDev = ta.stdev(close, bbLen) * 2.0
 float bbWidth = bbBasis != 0 ? (2.0 * bbDev / bbBasis) * 100.0 : na
 bool compression = not na(bbWidth) and not na(atrRatio) and bbWidth <= bbWidthMax and atrRatio <= atrCompressionMax and adx < adxMin
-var int lastSideAlert = na
-bool sideWarning = barstate.isconfirmed and compression and (na(lastSideAlert) or bar_index - lastSideAlert >= sideCooldown)
-if sideWarning
-    lastSideAlert := bar_index
+bool sideWarning = barstate.isconfirmed and compression and (na(compression[1]) or not compression[1])
 
 // Trap state machine: significant level sweep -> counter move/retest -> renewed move.
 // A single wick is NEVER enough to print a trap.
