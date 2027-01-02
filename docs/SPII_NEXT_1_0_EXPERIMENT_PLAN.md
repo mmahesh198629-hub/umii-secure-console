@@ -10,7 +10,7 @@ This script reads TradingView chart OHLCV only. Pine cannot securely read privat
 - Trend structure: EMA 20/50/200 and DMI/ADX.
 - Entry candidates: confirmed breakout or EMA20 pullback reclaim/rejection.
 - Quality gate: volume ratio, candle body, ATR/ADX availability.
-- Higher-timeframe confirmation: dynamically selects higher timeframes for 1m, 5m and 15m chart testing; request.security uses lookahead_off.
+- Higher-timeframe confirmation: dynamically selects completed higher timeframes for 1m, 5m and 15m chart testing. The current request.security expression offsets the HTF bias by one completed HTF bar and uses lookahead_on; this needs TradingView runtime/replay verification.
 - Regime warnings: sideways compression, spike risk, bull trap and bear trap.
 - Cooldown prevents repeated nearby entries.
 - BUY and SELL are separate alerts. Warnings are separate alerts and are not entries.
@@ -53,7 +53,7 @@ For SELL, change the event_id prefix and signal to SELL.
 ## Screenshot-driven revision (2027-01-02)
 - HTF direction gate revised: the higher/major timeframe must agree with direction, while the nearer HTF may be neutral but must not oppose it. This is intended to permit a 1m SELL candidate when 15m is DOWN and 5m is FLAT, subject to all local trend/quality rules. It does not force a SELL.
 - SIDEWAYS warning now marks entry into the regime instead of every bar.
-- SPIKE RISK and trap warnings are edge-triggered and have independent cooldowns (8 bars for spike; 12 bars for each trap type).
+- SIDEWAYS is edge-triggered. SPIKE and trap warnings have separate cooldowns; current defaults are timeframe-dependent (1m: 15 bars for spike/trap and 10 for early spike; 5m: 8/5; 15m and above: 4/3).
 - Trap warning now requires a rejection wick of at least 35% of candle range and volume ratio at/above the configured minimum.
 - These are logic revisions only. TradingView compile, chart replay, alert delivery and performance are still unverified. No win-rate result is claimed.
 
@@ -101,3 +101,9 @@ For SELL, change the event_id prefix and signal to SELL.
 - Confirmed BUY/SELL signals remain bar-close confirmed and retain the existing cooldown. Provisional watches can disappear or flip before close and must not be treated as confirmed entries.
 - These watches are intended to expose developing setups earlier, not to claim predictive accuracy. Users should keep provisional alerts separate from confirmed entry alerts during evaluation.
 - No TradingView compile, replay or performance verification has been completed for this change.
+
+
+## Follow-up review correction (2027-01-02)
+- Realtime TRAP WATCH is now suppressed when the corresponding confirmed trap condition is already true, preventing a provisional and confirmed trap label from appearing together on the same bar.
+- Corrected stale documentation for the higher-timeframe request method and timeframe-dependent warning cooldowns.
+- This is a display/documentation consistency fix only. Pine compilation, realtime replay, alert delivery and performance remain unverified.
