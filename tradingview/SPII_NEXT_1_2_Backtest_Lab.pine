@@ -1,0 +1,263 @@
+//@version=6
+strategy("SPII NEXT 1.2 — Research Backtest Lab", shorttitle="SPII BT LAB", overlay=true, max_labels_count=300, initial_capital=10000, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=10, pyramiding=0, commission_type=strategy.commission.percent, commission_value=0.05, slippage=2, process_orders_on_close=false, calc_on_every_tick=false)
+// Independent chart-data prototype. It does not read private UMII/Supabase data.
+groupTrend = "Trend & structure"
+fastLen = input.int(20, "Fast EMA", minval=2, group=groupTrend)
+midLen = input.int(50, "Mid EMA", minval=3, group=groupTrend)
+slowLen = input.int(200, "Slow EMA", minval=20, group=groupTrend)
+diLen = input.int(14, "DI length", minval=2, group=groupTrend)
+adxSmooth = input.int(14, "ADX smoothing", minval=2, group=groupTrend)
+adxMin = input.float(18.0, "Minimum ADX", minval=1, step=0.5, group=groupTrend)
+breakLen = input.int(20, "Breakout lookback", minval=5, group=groupTrend)
+groupQuality = "Signal quality"
+volLen = input.int(20, "Volume average", minval=2, group=groupQuality)
+volMin = input.float(1.15, "Minimum volume ratio", minval=0.1, step=0.05, group=groupQuality)
+atrLen = input.int(14, "ATR length", minval=2, group=groupQuality)
+minBody = input.float(0.45, "Minimum candle body / range", minval=0.05, maxval=1, step=0.05, group=groupQuality)
+cooldown = input.int(8, "Signal cooldown bars", minval=0, group=groupQuality)
+groupAtr = "ATR trend confirmation (correlated tools)"
+useAtrTrend = input.bool(false, "Use combined Supertrend / UT-style confirmation", group=groupAtr)
+stLen = input.int(10, "Supertrend ATR length", minval=2, group=groupAtr)
+stFactor = input.float(3.0, "Supertrend factor", minval=1, step=0.1, group=groupAtr)
+utLen = input.int(10, "UT ATR length", minval=2, group=groupAtr)
+utKey = input.float(1.2, "UT ATR multiplier", minval=0.2, step=0.1, group=groupAtr)
+rsiLen = input.int(14, "RSI length", minval=2, group=groupQuality)
+rsiBuyFloor = input.float(50, "BUY RSI floor", minval=1, maxval=99, group=groupQuality)
+rsiSellCeil = input.float(50, "SELL RSI ceiling", minval=1, maxval=99, group=groupQuality)
+useVwap = input.bool(false, "Use VWAP confirmation", group=groupQuality)
+groupRegime = "Regime & warnings"
+sideAdx = input.float(16.0, "Sideways ADX ceiling", minval=1, step=0.5, group=groupRegime)
+compressionPct = input.float(0.35, "EMA compression (% of price)", minval=0.01, step=0.05, group=groupRegime)
+spikeAtr = input.float(2.2, "Confirmed spike range / ATR", minval=1, step=0.1, group=groupRegime)
+preSpikeAtrRise = input.float(1.12, "Early ATR expansion ratio", minval=1.0, step=0.02, group=groupRegime)
+preSpikeVol = input.float(0.90, "Early volume build ratio", minval=0.1, step=0.05, group=groupRegime)
+squeezeLen = input.int(20, "Compression lookback", minval=5, group=groupRegime)
+trapWickPct = input.float(0.30, "Trap rejection wick ratio", minval=0.1, maxval=0.9, step=0.05, group=groupRegime)
+earlyTrapMode = input.bool(true, "Show realtime breakout-failure watch (may repaint)", group=groupRegime)
+groupMTF = "Higher timeframe confirmation"
+useMtf = input.bool(true, "Use closed higher-timeframe confirmation", group=groupMTF)
+showEma = input.bool(true, "Show EMAs", group="Display")
+showWarnings = input.bool(true, "Show regime / risk warnings", group="Display")
+showDashboard = input.bool(true, "Show status panel", group="Display")
+emaFast = ta.ema(close, fastLen)
+emaMid = ta.ema(close, midLen)
+emaSlow = ta.ema(close, slowLen)
+[diPlus, diMinus, adx] = ta.dmi(diLen, adxSmooth)
+atr = ta.atr(atrLen)
+rsi = ta.rsi(close, rsiLen)
+vwapValue = ta.vwap(hlc3)
+[stLine, stDirection] = ta.supertrend(stFactor, stLen)
+utLoss = utKey * ta.atr(utLen)
+var float utStop = na
+utPrev = utStop[1]
+utStop := na(utPrev) ? close - utLoss : close > utPrev and close[1] > utPrev ? math.max(utPrev, close - utLoss) : close < utPrev and close[1] < utPrev ? math.min(utPrev, close + utLoss) : close > utPrev ? close - utLoss : close + utLoss
+atrBuyOK = not useAtrTrend or (close > stLine and close > utStop)
+atrSellOK = not useAtrTrend or (close < stLine and close < utStop)
+vwapBuyOK = not useVwap or na(vwapValue) or close >= vwapValue
+vwapSellOK = not useVwap or na(vwapValue) or close <= vwapValue
+volAvg = ta.sma(volume, volLen)
+volRatio = volAvg > 0 ? volume / volAvg : 0.0
+barRange = math.max(high - low, syminfo.mintick)
+bodyRatio = math.abs(close - open) / barRange
+chartSec = timeframe.in_seconds()
+// MTF mapping is designed for 1m, 5m and 15m charts. Disable its gate above 15m.
+mtfSupported = chartSec <= 900
+htfA = chartSec <= 60 ? "5" : chartSec <= 300 ? "15" : chartSec <= 900 ? "60" : timeframe.period
+htfB = chartSec <= 60 ? "15" : chartSec <= 300 ? "60" : chartSec <= 900 ? "240" : timeframe.period
+f_htfBias() =>
+    e20 = ta.ema(close, fastLen)
+    e50 = ta.ema(close, midLen)
+    e200 = ta.ema(close, slowLen)
+    e20 > e50 and close > e20 and e50 > e200 ? 1 : e20 < e50 and close < e20 and e50 < e200 ? -1 : 0
+biasA = request.security(syminfo.tickerid, htfA, f_htfBias()[1], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+biasB = request.security(syminfo.tickerid, htfB, f_htfBias()[1], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+htfBull = biasB == 1 and biasA >= 0
+htfBear = biasB == -1 and biasA <= 0
+emaSpreadPct = close != 0 ? math.abs(emaFast - emaMid) / close * 100 : 0.0
+sideways = adx < sideAdx and emaSpreadPct < compressionPct
+upTrend = emaFast > emaMid and close > emaFast and diPlus > diMinus and (adx >= adxMin or adx > adx[1])
+downTrend = emaFast < emaMid and close < emaFast and diMinus > diPlus and (adx >= adxMin or adx > adx[1])
+priorHigh = ta.highest(high[1], breakLen)
+priorLow = ta.lowest(low[1], breakLen)
+bullBreak = close > priorHigh and close > open and bodyRatio >= minBody
+bearBreak = close < priorLow and close < open and bodyRatio >= minBody
+quality = not na(adx) and not na(atr) and volRatio > 0
+buyMomentum = rsi >= rsiBuyFloor and rsi >= rsi[1] and diPlus > diMinus
+sellMomentum = rsi <= rsiSellCeil and rsi <= rsi[1] and diMinus > diPlus
+// Major HTF may be neutral during early trend formation, but must not oppose local direction.
+mtfBuyOK = not useMtf or not mtfSupported or (biasB >= 0 and biasA >= 0)
+mtfSellOK = not useMtf or not mtfSupported or (biasB <= 0 and biasA <= 0)
+// EMA50-depth pullbacks require stronger trend separation to reduce weak-range entries.
+deepBullPullbackOK = low > emaMid or (adx >= adxMin + 4 and emaSpreadPct >= compressionPct * 1.25)
+deepBearPullbackOK = high < emaMid or (adx >= adxMin + 4 and emaSpreadPct >= compressionPct * 1.25)
+// Continuation pullbacks may test either EMA20 or EMA50, then reclaim/reject EMA20 on close.
+bullReclaim = (low <= emaFast or low <= emaMid) and deepBullPullbackOK and close > emaFast and close > open and close >= close[1]
+bearReject = (high >= emaFast or high >= emaMid) and deepBearPullbackOK and close < emaFast and close < open and close <= close[1]
+// Pullback continuation has a lighter volume threshold than a fresh range breakout.
+pullbackVolOK = volRatio >= math.max(0.75, volMin * 0.72)
+breakoutVolOK = volRatio >= volMin
+buyStructure = emaFast > emaMid and close > emaFast and diPlus > diMinus and (adx >= adxMin or adx > adx[1])
+sellStructure = emaFast < emaMid and close < emaFast and diMinus > diPlus and (adx >= adxMin or adx > adx[1])
+// Early range escape can qualify before EMA20/50 fully separate, but needs directional DI, rising ADX and strong breakout volume.
+// Use the immediately prior regime so the breakout candle can exit SIDEWAYS without losing ignition eligibility.
+earlyBullIgnition = sideways[1] and bullBreak and breakoutVolOK and adx > adx[1] and diPlus > diMinus
+earlyBearIgnition = sideways[1] and bearBreak and breakoutVolOK and adx > adx[1] and diMinus > diPlus
+buyTrendGate = buyStructure or earlyBullIgnition
+sellTrendGate = sellStructure or earlyBearIgnition
+buyRegimeGate = not sideways or earlyBullIgnition
+sellRegimeGate = not sideways or earlyBearIgnition
+rawBuySetup = buyRegimeGate and quality and buyMomentum and vwapBuyOK and atrBuyOK and mtfBuyOK and buyTrendGate and ((bullBreak and breakoutVolOK) or (bullReclaim and pullbackVolOK))
+rawSellSetup = sellRegimeGate and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and sellTrendGate and ((bearBreak and breakoutVolOK) or (bearReject and pullbackVolOK))
+// Early expansion watch: a recent Bollinger-width squeeze followed by rising ATR and participation.
+bbBasis = ta.sma(close, squeezeLen)
+bbDev = ta.stdev(close, squeezeLen) * 2.0
+bbWidth = bbBasis != 0 ? (bbDev * 2.0 / math.abs(bbBasis)) : na
+bbWidthAvg = ta.sma(bbWidth[1], squeezeLen)
+bbWidthFloor = ta.lowest(bbWidth[1], squeezeLen)
+squeezeThreshold = bbWidthAvg * 0.75
+squeezeNow = not na(bbWidth) and not na(squeezeThreshold) and bbWidth <= squeezeThreshold
+squeezeRecent = not na(bbWidthFloor) and not na(bbWidthAvg) and bbWidthFloor <= squeezeThreshold
+// Detect a transition out of an active squeeze, not just a low-width observation somewhere in the lookback.
+squeezeRelease = squeezeNow[1] and not squeezeNow and bbWidth > bbWidth[1]
+atrBase = ta.sma(atr[1], squeezeLen)
+atrExpansion = atrBase > 0 ? atr / atrBase : 1.0
+atrTurningUp = atr > atr[1] and atr[1] >= atr[2]
+volumeBuilding = volRatio >= preSpikeVol and volume > volume[1]
+preSpikeRisk = squeezeRelease and atrExpansion >= preSpikeAtrRise and atrTurningUp and volumeBuilding and not (barRange >= atr * spikeAtr)
+rangeSpike = barRange >= atr * spikeAtr
+volumeShock = volRatio >= volMin * 2
+confirmedSpike = rangeSpike and volumeShock
+upperWick = high - math.max(open, close)
+lowerWick = math.min(open, close) - low
+bullTrapConfirmed = high > priorHigh and close < priorHigh and close < open and upperWick / barRange >= trapWickPct and volRatio >= volMin
+bearTrapConfirmed = low < priorLow and close > priorLow and close > open and lowerWick / barRange >= trapWickPct and volRatio >= volMin
+// Realtime WATCH is deliberately separate from confirmed trap: it can disappear before candle close.
+bullTrapWatch = earlyTrapMode and barstate.isrealtime and not bullTrapConfirmed and high > priorHigh and close < priorHigh and upperWick / barRange >= trapWickPct * 0.70
+bearTrapWatch = earlyTrapMode and barstate.isrealtime and not bearTrapConfirmed and low < priorLow and close > priorLow and lowerWick / barRange >= trapWickPct * 0.70
+// Confirmed risk events take priority over entries; provisional risk also suppresses entry watches.
+entryRiskClear = not preSpikeRisk and not confirmedSpike and not bullTrapConfirmed and not bearTrapConfirmed
+// Direction-specific cooldown: a BUY does not block a valid SELL reversal, and vice versa.
+var int lastBuySignalBar = na
+var int lastSellSignalBar = na
+canBuySignal = na(lastBuySignalBar) or bar_index - lastBuySignalBar > cooldown
+canSellSignal = na(lastSellSignalBar) or bar_index - lastSellSignalBar > cooldown
+// Confirmed entries are evaluated only on candle close and only when confirmed risk is clear.
+buySignal = barstate.isconfirmed and rawBuySetup and canBuySignal and entryRiskClear
+sellSignal = barstate.isconfirmed and rawSellSetup and canSellSignal and entryRiskClear
+// Intrabar trap watches are provisional risk too: suppress conflicting entry watches until they resolve.
+entryWatchRiskClear = entryRiskClear and not bullTrapWatch and not bearTrapWatch
+// Provisional watches are intrabar-only and use the matching direction's cooldown.
+buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canBuySignal and entryWatchRiskClear
+sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSellSignal and entryWatchRiskClear
+if buySignal
+    lastBuySignalBar := bar_index
+if sellSignal
+    lastSellSignalBar := bar_index
+sidewaysEvent = sideways and not sideways[1]
+preSpikeEvent = preSpikeRisk and not preSpikeRisk[1]
+spikeEvent = confirmedSpike and not confirmedSpike[1]
+bullTrapEvent = bullTrapConfirmed and not bullTrapConfirmed[1]
+bearTrapEvent = bearTrapConfirmed and not bearTrapConfirmed[1]
+var int lastSpikeWarning = na
+var int lastBullTrapWarning = na
+var int lastBearTrapWarning = na
+warningCooldown = chartSec <= 60 ? 15 : chartSec <= 300 ? 8 : 4
+trapCooldown = chartSec <= 60 ? 15 : chartSec <= 300 ? 8 : 4
+preSpikeCooldown = chartSec <= 60 ? 10 : chartSec <= 300 ? 5 : 3
+var int lastPreSpikeWarning = na
+preSpikeEventAllowed = preSpikeEvent and (na(lastPreSpikeWarning) or bar_index - lastPreSpikeWarning >= preSpikeCooldown)
+spikeEventAllowed = spikeEvent and (na(lastSpikeWarning) or bar_index - lastSpikeWarning >= warningCooldown)
+bullTrapEventAllowed = bullTrapEvent and (na(lastBullTrapWarning) or bar_index - lastBullTrapWarning >= trapCooldown)
+bearTrapEventAllowed = bearTrapEvent and (na(lastBearTrapWarning) or bar_index - lastBearTrapWarning >= trapCooldown)
+if preSpikeEventAllowed
+    lastPreSpikeWarning := bar_index
+if spikeEventAllowed
+    lastSpikeWarning := bar_index
+if bullTrapEventAllowed
+    lastBullTrapWarning := bar_index
+if bearTrapEventAllowed
+    lastBearTrapWarning := bar_index
+plot(showEma ? emaFast : na, "EMA Fast", color=color.teal, linewidth=2)
+plot(showEma ? emaMid : na, "EMA Mid", color=color.orange, linewidth=2)
+plot(showEma ? emaSlow : na, "EMA Slow", color=color.blue, linewidth=2)
+plotshape(buySignal, title="SPII NEXT BUY", text="BUY", style=shape.labelup, location=location.belowbar, color=color.lime, textcolor=color.black, size=size.small)
+plotshape(sellSignal, title="SPII NEXT SELL", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.red, textcolor=color.white, size=size.small)
+plotshape(buySetupWatch, title="SPII NEXT BUY SETUP WATCH", text="BUY?", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 35), textcolor=color.black, size=size.tiny)
+plotshape(sellSetupWatch, title="SPII NEXT SELL SETUP WATCH", text="SELL?", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 35), textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and sidewaysEvent and barstate.isconfirmed, title="SIDEWAYS", text="SIDEWAYS", style=shape.labeldown, location=location.top, color=color.yellow, textcolor=color.black, size=size.tiny)
+plotshape(showWarnings and preSpikeEventAllowed and barstate.isconfirmed, title="SPIKE WATCH", text="SPIKE WATCH", style=shape.labeldown, location=location.abovebar, color=color.orange, textcolor=color.black, size=size.tiny)
+plotshape(showWarnings and spikeEventAllowed and barstate.isconfirmed, title="CONFIRMED SPIKE", text="SPIKE!", style=shape.labeldown, location=location.abovebar, color=color.purple, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and bullTrapWatch, title="BULL TRAP WATCH", text="TRAP?", style=shape.labeldown, location=location.abovebar, color=color.yellow, textcolor=color.black, size=size.tiny)
+plotshape(showWarnings and bearTrapWatch, title="BEAR TRAP WATCH", text="TRAP?", style=shape.labelup, location=location.belowbar, color=color.yellow, textcolor=color.black, size=size.tiny)
+plotshape(showWarnings and bullTrapEventAllowed and barstate.isconfirmed, title="BULL TRAP", text="BULL TRAP", style=shape.labeldown, location=location.abovebar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and bearTrapEventAllowed and barstate.isconfirmed, title="BEAR TRAP", text="BEAR TRAP", style=shape.labelup, location=location.belowbar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
+var table panel = table.new(position.top_right, 2, 7, border_width=1)
+if barstate.islast and showDashboard
+    regime = sideways ? "SIDEWAYS" : upTrend ? "UPTREND" : downTrend ? "DOWNTREND" : "TRANSITION"
+    decision = buySignal ? "BUY" : sellSignal ? "SELL" : preSpikeRisk or confirmedSpike or bullTrapConfirmed or bearTrapConfirmed ? "RISK — WAIT" : "NO TRADE"
+    regimeColor = sideways ? color.orange : upTrend ? color.green : downTrend ? color.red : color.gray
+    decisionColor = buySignal ? color.green : sellSignal ? color.red : color.gray
+    table.cell(panel, 0, 0, "SPII NEXT 1.2", bgcolor=color.black, text_color=color.white)
+    table.cell(panel, 1, 0, "EXPERIMENT", bgcolor=color.black, text_color=color.yellow)
+    table.cell(panel, 0, 1, "Regime", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 1, regime, text_color=color.white, bgcolor=regimeColor)
+    table.cell(panel, 0, 2, "Decision", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 2, decision, text_color=color.white, bgcolor=decisionColor)
+    table.cell(panel, 0, 3, "HTF bias", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 3, (mtfSupported ? htfA + "m " + (biasA == 1 ? "UP" : biasA == -1 ? "DOWN" : "FLAT") + " / " + htfB + "m " + (biasB == 1 ? "UP" : biasB == -1 ? "DOWN" : "FLAT") : "N/A (>15m chart)"), text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 0, 4, "ADX / Vol", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 4, str.tostring(adx, "#.0") + " / " + str.tostring(volRatio, "#.00") + "x", text_color=color.white, bgcolor=color.gray)
+    sellChecks = (emaFast < emaMid and close < emaFast ? "EMA✓ " : "EMA× ") + (diMinus > diPlus ? "DI✓ " : "DI× ") + (adx >= adxMin or adx > adx[1] ? "ADX✓ " : "ADX× ") + (volRatio >= volMin ? "VOL✓ " : "VOL× ") + (mtfSellOK ? "HTF✓" : "HTF×")
+    table.cell(panel, 0, 5, "SELL checks", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 5, sellChecks, text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 0, 6, "RSI / ATR tools", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 6, str.tostring(rsi, "#.0") + " / " + (useAtrTrend ? (atrBuyOK ? "BUY✓" : atrSellOK ? "SELL✓" : "ATR×") : "OFF"), text_color=color.white, bgcolor=color.gray)
+alertcondition(buySignal, title="SPII NEXT BUY", message="SPII_NEXT_BUY")
+alertcondition(sellSignal, title="SPII NEXT SELL", message="SPII_NEXT_SELL")
+alertcondition(buySetupWatch, title="SPII NEXT BUY SETUP WATCH (repaints)", message="SPII_NEXT_BUY_SETUP_WATCH")
+alertcondition(sellSetupWatch, title="SPII NEXT SELL SETUP WATCH (repaints)", message="SPII_NEXT_SELL_SETUP_WATCH")
+alertcondition(sidewaysEvent and barstate.isconfirmed, title="SPII NEXT SIDEWAYS", message="SPII_NEXT_SIDEWAYS")
+alertcondition(preSpikeEventAllowed and barstate.isconfirmed, title="SPII NEXT SPIKE WATCH", message="SPII_NEXT_SPIKE_WATCH")
+alertcondition(spikeEventAllowed and barstate.isconfirmed, title="SPII NEXT CONFIRMED SPIKE", message="SPII_NEXT_CONFIRMED_SPIKE")
+alertcondition(bullTrapEventAllowed and barstate.isconfirmed, title="SPII NEXT BULL TRAP", message="SPII_NEXT_BULL_TRAP")
+alertcondition(bearTrapEventAllowed and barstate.isconfirmed, title="SPII NEXT BEAR TRAP", message="SPII_NEXT_BEAR_TRAP")
+
+// Realtime watch alerts may repaint before the active candle closes; confirmed trap alerts remain separate.
+alertcondition(bullTrapWatch, title="SPII NEXT BULL TRAP WATCH", message="SPII_NEXT_BULL_TRAP_WATCH")
+alertcondition(bearTrapWatch, title="SPII NEXT BEAR TRAP WATCH", message="SPII_NEXT_BEAR_TRAP_WATCH")
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RESEARCH BACKTEST EXECUTION — separate strategy; original indicator untouched.
+// Orders are simulated only. Entries fill on the next available bar by default.
+// Commission assumption: 0.05% per side; slippage: 2 ticks. Adjust to venue/account.
+// ─────────────────────────────────────────────────────────────────────────────
+groupBT = "Backtest execution (simulation only)"
+btStopAtr = input.float(1.5, "Stop distance (ATR)", minval=0.5, step=0.1, group=groupBT)
+btRewardRisk = input.float(2.0, "Reward / Risk", minval=0.5, step=0.1, group=groupBT)
+btEnableLong = input.bool(true, "Enable BUY trades", group=groupBT)
+btEnableShort = input.bool(true, "Enable SELL trades", group=groupBT)
+btExitOnOpposite = input.bool(true, "Close on opposite confirmed signal", group=groupBT)
+
+if btEnableLong and buySignal and strategy.position_size <= 0
+    strategy.entry("BUY", strategy.long)
+
+if btEnableShort and sellSignal and strategy.position_size >= 0
+    strategy.entry("SELL", strategy.short)
+
+longStop = strategy.position_avg_price - atr * btStopAtr
+longTarget = strategy.position_avg_price + atr * btStopAtr * btRewardRisk
+shortStop = strategy.position_avg_price + atr * btStopAtr
+shortTarget = strategy.position_avg_price - atr * btStopAtr * btRewardRisk
+
+if strategy.position_size > 0
+    strategy.exit("BUY SL/TP", from_entry="BUY", stop=longStop, limit=longTarget)
+if strategy.position_size < 0
+    strategy.exit("SELL SL/TP", from_entry="SELL", stop=shortStop, limit=shortTarget)
+if btExitOnOpposite and strategy.position_size > 0 and sellSignal
+    strategy.close("BUY", comment="Opposite SELL")
+if btExitOnOpposite and strategy.position_size < 0 and buySignal
+    strategy.close("SELL", comment="Opposite BUY")
+
+plot(strategy.position_size > 0 ? longStop : strategy.position_size < 0 ? shortStop : na, "Simulated Stop", color=color.red, style=plot.style_linebr)
+plot(strategy.position_size > 0 ? longTarget : strategy.position_size < 0 ? shortTarget : na, "Simulated Target", color=color.green, style=plot.style_linebr)
