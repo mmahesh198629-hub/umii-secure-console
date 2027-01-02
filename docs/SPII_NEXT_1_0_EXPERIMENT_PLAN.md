@@ -113,3 +113,9 @@ For SELL, change the event_id prefix and signal to SELL.
 - HTF confirmation is explicitly supported only on the intended 1m, 5m and 15m chart intervals. On chart intervals above 15m, the HTF direction gate is bypassed rather than accidentally treating 60m/240m as higher timeframes when they are lower than the chart.
 - The dashboard reports HTF as unavailable above 15m. This does not change the intended 1m/5m/15m mapping.
 - Static source checks only; TradingView compilation and replay remain pending.
+
+
+## SPIKE WATCH transition refinement (2027-01-02)
+- Replaced the broad “recent squeeze at any point in lookback” trigger with a squeeze-release transition: the prior bar must still meet the Bollinger-width squeeze threshold, while the current width expands versus the prior bar. ATR expansion, rising ATR and building volume remain additional gates.
+- This is a stricter transition heuristic, not a forecast. It may reduce late/repeated alerts but can miss gradual or abrupt volatility expansions; it requires chart replay calibration.
+- No performance claim is made. Pine compilation, replay and alert delivery remain unverified.
