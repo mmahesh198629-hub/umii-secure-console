@@ -124,16 +124,21 @@ bullTrapWatch = earlyTrapMode and barstate.isrealtime and not bullTrapConfirmed 
 bearTrapWatch = earlyTrapMode and barstate.isrealtime and not bearTrapConfirmed and low < priorLow and close > priorLow and lowerWick / barRange >= trapWickPct * 0.70
 // Confirmed risk events take priority over entries; provisional risk also suppresses entry watches.
 entryRiskClear = not preSpikeRisk and not confirmedSpike and not bullTrapConfirmed and not bearTrapConfirmed
-var int lastSignalBar = na
-canSignal = na(lastSignalBar) or bar_index - lastSignalBar > cooldown
+// Direction-specific cooldown: a BUY does not block a valid SELL reversal, and vice versa.
+var int lastBuySignalBar = na
+var int lastSellSignalBar = na
+canBuySignal = na(lastBuySignalBar) or bar_index - lastBuySignalBar > cooldown
+canSellSignal = na(lastSellSignalBar) or bar_index - lastSellSignalBar > cooldown
 // Confirmed entries are evaluated only on candle close and only when no risk warning is active.
-buySignal = barstate.isconfirmed and rawBuySetup and canSignal and entryRiskClear
-sellSignal = barstate.isconfirmed and rawSellSetup and canSignal and entryRiskClear
-// Provisional watches are intrabar-only and suppressed by active risk conditions.
-buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canSignal and entryRiskClear
-sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSignal and entryRiskClear
-if buySignal or sellSignal
-    lastSignalBar := bar_index
+buySignal = barstate.isconfirmed and rawBuySetup and canBuySignal and entryRiskClear
+sellSignal = barstate.isconfirmed and rawSellSetup and canSellSignal and entryRiskClear
+// Provisional watches are intrabar-only and use the matching direction's cooldown.
+buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canBuySignal and entryRiskClear
+sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSellSignal and entryRiskClear
+if buySignal
+    lastBuySignalBar := bar_index
+if sellSignal
+    lastSellSignalBar := bar_index
 sidewaysEvent = sideways and not sideways[1]
 preSpikeEvent = preSpikeRisk and not preSpikeRisk[1]
 spikeEvent = confirmedSpike and not confirmedSpike[1]
