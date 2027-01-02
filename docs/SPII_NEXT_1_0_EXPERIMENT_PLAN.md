@@ -94,3 +94,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - Replaced the earlier mixed sideways/range-compression pre-spike condition with a recent Bollinger-width squeeze followed by ATR expansion, rising ATR, and building volume.
 - The configured ATR expansion threshold remains active. The watch is intentionally treated as a risk-transition heuristic; it does not claim to predict an unobservable future event.
 - Static review only. Pine compilation, chart replay, and historical performance remain unverified.
+
+
+## Version 1.2 follow-up: provisional entry watches (2027-01-02)
+- Added separate realtime BUY? and SELL? setup-watch markers/alerts when the same local structure, momentum, quality and HTF gates are temporarily met before the active candle closes.
+- Confirmed BUY/SELL signals remain bar-close confirmed and retain the existing cooldown. Provisional watches can disappear or flip before close and must not be treated as confirmed entries.
+- These watches are intended to expose developing setups earlier, not to claim predictive accuracy. Users should keep provisional alerts separate from confirmed entry alerts during evaluation.
+- No TradingView compile, replay or performance verification has been completed for this change.
