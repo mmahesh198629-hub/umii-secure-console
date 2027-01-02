@@ -111,12 +111,16 @@ bbDev = ta.stdev(close, squeezeLen) * 2.0
 bbWidth = bbBasis != 0 ? (bbDev * 2.0 / math.abs(bbBasis)) : na
 bbWidthAvg = ta.sma(bbWidth[1], squeezeLen)
 bbWidthFloor = ta.lowest(bbWidth[1], squeezeLen)
-squeezeRecent = not na(bbWidthFloor) and not na(bbWidthAvg) and bbWidthFloor <= bbWidthAvg * 0.75
+squeezeThreshold = bbWidthAvg * 0.75
+squeezeNow = not na(bbWidth) and not na(squeezeThreshold) and bbWidth <= squeezeThreshold
+squeezeRecent = not na(bbWidthFloor) and not na(bbWidthAvg) and bbWidthFloor <= squeezeThreshold
+// Detect a transition out of an active squeeze, not just a low-width observation somewhere in the lookback.
+squeezeRelease = squeezeRecent[1] and not squeezeNow and bbWidth > bbWidth[1]
 atrBase = ta.sma(atr[1], squeezeLen)
 atrExpansion = atrBase > 0 ? atr / atrBase : 1.0
 atrTurningUp = atr > atr[1] and atr[1] >= atr[2]
 volumeBuilding = volRatio >= preSpikeVol and volume > volume[1]
-preSpikeRisk = squeezeRecent and atrExpansion >= preSpikeAtrRise and atrTurningUp and volumeBuilding and not (barRange >= atr * spikeAtr)
+preSpikeRisk = squeezeRelease and atrExpansion >= preSpikeAtrRise and atrTurningUp and volumeBuilding and not (barRange >= atr * spikeAtr)
 rangeSpike = barRange >= atr * spikeAtr
 volumeShock = volRatio >= volMin * 2
 confirmedSpike = rangeSpike and volumeShock
