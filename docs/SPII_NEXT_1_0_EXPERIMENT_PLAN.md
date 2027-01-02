@@ -49,3 +49,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - At least 100 completed trades per timeframe before preliminary statistics; larger independent samples required for robust conclusions.
 - Report gross and net win rate, expectancy, profit factor, max drawdown, trade count, long/short split, fees/slippage sensitivity, and out-of-sample results.
 - Keep SPII 3.0 and the existing Paper Bot unchanged.
+
+## Screenshot-driven revision (2027-01-02)
+- HTF direction gate revised: the higher/major timeframe must agree with direction, while the nearer HTF may be neutral but must not oppose it. This is intended to permit a 1m SELL candidate when 15m is DOWN and 5m is FLAT, subject to all local trend/quality rules. It does not force a SELL.
+- SIDEWAYS warning now marks entry into the regime instead of every bar.
+- SPIKE RISK and trap warnings are edge-triggered and have independent cooldowns (8 bars for spike; 12 bars for each trap type).
+- Trap warning now requires a rejection wick of at least 35% of candle range and volume ratio at/above the configured minimum.
+- These are logic revisions only. TradingView compile, chart replay, alert delivery and performance are still unverified. No win-rate result is claimed.
