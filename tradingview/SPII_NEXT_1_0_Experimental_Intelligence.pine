@@ -43,8 +43,8 @@ f_htfBias() =>
     e20 > e50 and close > e20 and e50 > e200 ? 1 : e20 < e50 and close < e20 and e50 < e200 ? -1 : 0
 biasA = request.security(syminfo.tickerid, htfA, f_htfBias(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
 biasB = request.security(syminfo.tickerid, htfB, f_htfBias(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-htfBull = biasA == 1 and biasB >= 0
-htfBear = biasA == -1 and biasB <= 0
+htfBull = biasB == 1 and biasA >= 0
+htfBear = biasB == -1 and biasA <= 0
 emaSpreadPct = close != 0 ? math.abs(emaFast - emaMid) / close * 100 : 0.0
 sideways = adx < sideAdx and emaSpreadPct < compressionPct
 upTrend = emaFast > emaMid and emaMid > emaSlow and close > emaFast and diPlus > diMinus and adx >= adxMin
@@ -69,21 +69,40 @@ if buySignal or sellSignal
 rangeSpike = barRange >= atr * spikeAtr
 volumeShock = volRatio >= volMin * 2
 spikeRisk = rangeSpike and volumeShock
-bullTrap = high > priorHigh and close < priorHigh and close < open
-bearTrap = low < priorLow and close > priorLow and close > open
+upperWick = high - math.max(open, close)
+lowerWick = math.min(open, close) - low
+bullTrapRaw = high > priorHigh and close < priorHigh and close < open and upperWick / barRange >= 0.35 and volRatio >= volMin
+bearTrapRaw = low < priorLow and close > priorLow and close > open and lowerWick / barRange >= 0.35 and volRatio >= volMin
+// Show warnings once per event, then enforce independent cooldowns to prevent chart clutter.
+sidewaysEvent = sideways and not sideways[1]
+spikeRawEvent = spikeRisk and not spikeRisk[1]
+bullTrapRawEvent = bullTrapRaw and not bullTrapRaw[1]
+bearTrapRawEvent = bearTrapRaw and not bearTrapRaw[1]
+var int lastSpikeWarning = na
+var int lastBullTrapWarning = na
+var int lastBearTrapWarning = na
+spikeEvent = spikeRawEvent and (na(lastSpikeWarning) or bar_index - lastSpikeWarning >= 8)
+bullTrapEvent = bullTrapRawEvent and (na(lastBullTrapWarning) or bar_index - lastBullTrapWarning >= 12)
+bearTrapEvent = bearTrapRawEvent and (na(lastBearTrapWarning) or bar_index - lastBearTrapWarning >= 12)
+if spikeEvent
+    lastSpikeWarning := bar_index
+if bullTrapEvent
+    lastBullTrapWarning := bar_index
+if bearTrapEvent
+    lastBearTrapWarning := bar_index
 plot(showEma ? emaFast : na, "EMA Fast", color=color.teal, linewidth=2)
 plot(showEma ? emaMid : na, "EMA Mid", color=color.orange, linewidth=2)
 plot(showEma ? emaSlow : na, "EMA Slow", color=color.blue, linewidth=2)
 plotshape(buySignal, title="SPII NEXT BUY", text="BUY", style=shape.labelup, location=location.belowbar, color=color.lime, textcolor=color.black, size=size.small)
 plotshape(sellSignal, title="SPII NEXT SELL", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.red, textcolor=color.white, size=size.small)
-plotshape(showWarnings and sideways and barstate.isconfirmed, title="SIDEWAYS", text="SIDEWAYS", style=shape.labeldown, location=location.top, color=color.yellow, textcolor=color.black, size=size.tiny)
-plotshape(showWarnings and spikeRisk and barstate.isconfirmed, title="SPIKE RISK", text="SPIKE RISK", style=shape.labeldown, location=location.abovebar, color=color.purple, textcolor=color.white, size=size.tiny)
-plotshape(showWarnings and bullTrap and barstate.isconfirmed, title="BULL TRAP", text="BULL TRAP", style=shape.labeldown, location=location.abovebar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
-plotshape(showWarnings and bearTrap and barstate.isconfirmed, title="BEAR TRAP", text="BEAR TRAP", style=shape.labelup, location=location.belowbar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and sidewaysEvent and barstate.isconfirmed, title="SIDEWAYS", text="SIDEWAYS", style=shape.labeldown, location=location.top, color=color.yellow, textcolor=color.black, size=size.tiny)
+plotshape(showWarnings and spikeEvent and barstate.isconfirmed, title="SPIKE RISK", text="SPIKE RISK", style=shape.labeldown, location=location.abovebar, color=color.purple, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and bullTrapEvent and barstate.isconfirmed, title="BULL TRAP", text="BULL TRAP", style=shape.labeldown, location=location.abovebar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and bearTrapEvent and barstate.isconfirmed, title="BEAR TRAP", text="BEAR TRAP", style=shape.labelup, location=location.belowbar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
 var table panel = table.new(position.top_right, 2, 5, border_width=1)
 if barstate.islast and showDashboard
     regime = sideways ? "SIDEWAYS" : upTrend ? "UPTREND" : downTrend ? "DOWNTREND" : "TRANSITION"
-    decision = buySignal ? "BUY" : sellSignal ? "SELL" : spikeRisk or bullTrap or bearTrap ? "RISK — WAIT" : "NO TRADE"
+    decision = buySignal ? "BUY" : sellSignal ? "SELL" : spikeRisk or bullTrapRaw or bearTrapRaw ? "RISK — WAIT" : "NO TRADE"
     regimeColor = sideways ? color.orange : upTrend ? color.green : downTrend ? color.red : color.gray
     decisionColor = buySignal ? color.green : sellSignal ? color.red : color.gray
     table.cell(panel, 0, 0, "SPII NEXT 1.0", bgcolor=color.black, text_color=color.white)
@@ -98,7 +117,7 @@ if barstate.islast and showDashboard
     table.cell(panel, 1, 4, str.tostring(adx, "#.0") + " / " + str.tostring(volRatio, "#.00") + "x", text_color=color.white, bgcolor=color.gray)
 alertcondition(buySignal, title="SPII NEXT BUY", message="SPII_NEXT_BUY")
 alertcondition(sellSignal, title="SPII NEXT SELL", message="SPII_NEXT_SELL")
-alertcondition(sideways and barstate.isconfirmed, title="SPII NEXT SIDEWAYS", message="SPII_NEXT_SIDEWAYS")
-alertcondition(spikeRisk and barstate.isconfirmed, title="SPII NEXT SPIKE RISK", message="SPII_NEXT_SPIKE_RISK")
-alertcondition(bullTrap and barstate.isconfirmed, title="SPII NEXT BULL TRAP", message="SPII_NEXT_BULL_TRAP")
-alertcondition(bearTrap and barstate.isconfirmed, title="SPII NEXT BEAR TRAP", message="SPII_NEXT_BEAR_TRAP")
+alertcondition(sidewaysEvent and barstate.isconfirmed, title="SPII NEXT SIDEWAYS", message="SPII_NEXT_SIDEWAYS")
+alertcondition(spikeEvent and barstate.isconfirmed, title="SPII NEXT SPIKE RISK", message="SPII_NEXT_SPIKE_RISK")
+alertcondition(bullTrapEvent and barstate.isconfirmed, title="SPII NEXT BULL TRAP", message="SPII_NEXT_BULL_TRAP")
+alertcondition(bearTrapEvent and barstate.isconfirmed, title="SPII NEXT BEAR TRAP", message="SPII_NEXT_BEAR_TRAP")
