@@ -96,16 +96,6 @@ buyStructure = emaFast > emaMid and close > emaFast and diPlus > diMinus and (ad
 sellStructure = emaFast < emaMid and close < emaFast and diMinus > diPlus and (adx >= adxMin or adx > adx[1])
 rawBuySetup = not sideways and quality and buyMomentum and vwapBuyOK and atrBuyOK and mtfBuyOK and buyStructure and ((bullBreak and breakoutVolOK) or (bullReclaim and pullbackVolOK))
 rawSellSetup = not sideways and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and sellStructure and ((bearBreak and breakoutVolOK) or (bearReject and pullbackVolOK))
-var int lastSignalBar = na
-canSignal = na(lastSignalBar) or bar_index - lastSignalBar > cooldown
-// Confirmed entries are evaluated only on the candle close.
-buySignal = barstate.isconfirmed and rawBuySetup and canSignal
-sellSignal = barstate.isconfirmed and rawSellSetup and canSignal
-// Provisional watches are intrabar-only and cannot overlap a same-direction confirmed signal.
-buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canSignal and not buySignal
-sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSignal and not sellSignal
-if buySignal or sellSignal
-    lastSignalBar := bar_index
 // Early expansion watch: a recent Bollinger-width squeeze followed by rising ATR and participation.
 bbBasis = ta.sma(close, squeezeLen)
 bbDev = ta.stdev(close, squeezeLen) * 2.0
@@ -132,6 +122,18 @@ bearTrapConfirmed = low < priorLow and close > priorLow and close > open and low
 // Realtime WATCH is deliberately separate from confirmed trap: it can disappear before candle close.
 bullTrapWatch = earlyTrapMode and barstate.isrealtime and not bullTrapConfirmed and high > priorHigh and close < priorHigh and upperWick / barRange >= trapWickPct * 0.70
 bearTrapWatch = earlyTrapMode and barstate.isrealtime and not bearTrapConfirmed and low < priorLow and close > priorLow and lowerWick / barRange >= trapWickPct * 0.70
+// Confirmed risk events take priority over entries; provisional risk also suppresses entry watches.
+entryRiskClear = not preSpikeRisk and not confirmedSpike and not bullTrapConfirmed and not bearTrapConfirmed
+var int lastSignalBar = na
+canSignal = na(lastSignalBar) or bar_index - lastSignalBar > cooldown
+// Confirmed entries are evaluated only on candle close and only when no risk warning is active.
+buySignal = barstate.isconfirmed and rawBuySetup and canSignal and entryRiskClear
+sellSignal = barstate.isconfirmed and rawSellSetup and canSignal and entryRiskClear
+// Provisional watches are intrabar-only and suppressed by active risk conditions.
+buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canSignal and entryRiskClear
+sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSignal and entryRiskClear
+if buySignal or sellSignal
+    lastSignalBar := bar_index
 sidewaysEvent = sideways and not sideways[1]
 preSpikeEvent = preSpikeRisk and not preSpikeRisk[1]
 spikeEvent = confirmedSpike and not confirmedSpike[1]
