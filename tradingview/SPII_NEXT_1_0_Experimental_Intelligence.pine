@@ -98,11 +98,12 @@ rawBuySetup = not sideways and quality and buyMomentum and vwapBuyOK and atrBuyO
 rawSellSetup = not sideways and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and sellStructure and ((bearBreak and breakoutVolOK) or (bearReject and pullbackVolOK))
 var int lastSignalBar = na
 canSignal = na(lastSignalBar) or bar_index - lastSignalBar > cooldown
-// Provisional setup watches are intrabar only and may disappear before candle close.
-buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canSignal
-sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSignal
+// Confirmed entries are evaluated only on the candle close.
 buySignal = barstate.isconfirmed and rawBuySetup and canSignal
 sellSignal = barstate.isconfirmed and rawSellSetup and canSignal
+// Provisional watches are intrabar-only and cannot overlap a same-direction confirmed signal.
+buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canSignal and not buySignal
+sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSignal and not sellSignal
 if buySignal or sellSignal
     lastSignalBar := bar_index
 // Early expansion watch: a recent Bollinger-width squeeze followed by rising ATR and participation.
