@@ -1,4 +1,4 @@
-# SPII Next 1.0 — Experimental Indicator
+# SPII Next — Experimental Indicator (current source: 1.2)
 
 ## Purpose
 A clean, independent TradingView Pine v6 research prototype. It is not derived from SPII Master 3.0 and does not alter the existing EMA 9/21 + ATR Paper Bot.
@@ -80,7 +80,7 @@ For SELL, change the event_id prefix and signal to SELL.
 - Reworked local trend continuation so a valid EMA20/50 + directional DI structure can qualify when ADX is at/above its floor OR rising, instead of requiring full EMA200 alignment.
 - Separated volume gates: breakout requires the configured stronger volume ratio; EMA20 pullback continuation uses a lower participation threshold to avoid suppressing all continuation entries.
 - Higher-timeframe bias now blocks only when the major or nearer completed HTF explicitly opposes the local direction; neutral HTF states no longer automatically block early trend development.
-- Added an early SPIKE WATCH based on compression/range contraction, ATR expansion relative to its recent average, and building volume. This is a risk-preparation heuristic, not a guaranteed prediction of a future spike.
+- Reworked SPIKE WATCH to require a recent Bollinger-width squeeze, ATR expansion above its configured threshold, ATR turning upward, and volume building versus the prior bar. It is an expansion-risk watch after measurable volatility/participation changes begin, not a forecast that guarantees a future spike. It can still trigger late or miss abrupt news-driven moves.
 - Kept CONFIRMED SPIKE separate and based on realised range expansion plus abnormal volume.
 - Added separate realtime BULL/BEAR TRAP WATCH markers/alerts. These may repaint or disappear before candle close; confirmed trap labels/alerts remain close-confirmed and are not represented as early signals.
 - Reduced independent warning cooldowns to permit a new distinct event sooner while still limiting label clutter.
@@ -88,3 +88,9 @@ For SELL, change the event_id prefix and signal to SELL.
 
 - Follow-up tuning: default RSI gates relaxed to 50/50 and require RSI slope to agree with direction, rather than demanding an extreme RSI level. EMA20 pullback reclaim/rejection also requires close direction to agree with the prior close.
 - These changes are candidate refinements only; they must be evaluated for false positives and net expectancy before acceptance.
+
+
+## Source review correction (2027-01-02)
+- Replaced the earlier mixed sideways/range-compression pre-spike condition with a recent Bollinger-width squeeze followed by ATR expansion, rising ATR, and building volume.
+- The configured ATR expansion threshold remains active. The watch is intentionally treated as a risk-transition heuristic; it does not claim to predict an unobservable future event.
+- Static review only. Pine compilation, chart replay, and historical performance remain unverified.
