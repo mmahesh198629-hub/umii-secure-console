@@ -70,3 +70,8 @@ For SELL, change the event_id prefix and signal to SELL.
 - Source-level checks confirmed the presence of completed-HTF indexing, RSI, VWAP, Supertrend, UT-style stop, and separate SELL momentum logic.
 - No TradingView Pine compiler or authenticated chart replay was run here. Pine compile, runtime behaviour, alert delivery and performance remain unverified.
 - No measured win rate is claimed. The 95% goal remains aspirational; strategy backtest and out-of-sample validation are required.
+
+## Follow-up logic correction (2027-01-02)
+- Code review found the initial 1.1 entry expressions still referenced the old full EMA20/50/200 trend booleans, so the intended earlier-entry relaxation was not actually active. Corrected BUY/SELL setup gates to use EMA20/50 direction, close relative to EMA20, directional DMI, and ADX at/above floor OR rising versus prior bar. EMA200 remains in the dashboard regime context, not a hard entry gate.
+- SELL diagnostic now mirrors the actual EMA20/50 + price + DI + ADX/volume/HTF requirements rather than incorrectly requiring EMA200 alignment.
+- This is a logic correction, not evidence of improved profitability. TradingView compilation, chart replay and backtest remain outstanding.
