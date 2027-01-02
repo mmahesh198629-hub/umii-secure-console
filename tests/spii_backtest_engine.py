@@ -62,37 +62,72 @@ def atr(bars: list[dict], length: int = 14) -> list[Optional[float]]:
     return rma(true_range(bars), length)
 
 
-def dmi_adx(bars: list[dict], length: int = 14):
+def dmi_adx(bars: list[dict], di_length: int = 14, adx_smoothing: int = 14):
+    """Reference for Pine ta.dmi(): [fixnan(+DI), fixnan(-DI), ADX].
+
+    Pine's first-bar directional movement and true range are na, not zero.
+    Wilder RMA seeds from the first full window of non-na observations.
+    ADX smooths the unscaled DX ratio and multiplies by 100 afterwards.
+    """
+    if di_length <= 0 or adx_smoothing <= 0:
+        raise ValueError("DMI lengths must be positive")
+
+    def rma_skip_na(values, length):
+        out = [None] * len(values)
+        seed_values = []
+        previous = None
+        for i, value in enumerate(values):
+            if value is None:
+                continue
+            if previous is None:
+                seed_values.append(value)
+                if len(seed_values) == length:
+                    previous = sum(seed_values) / length
+                    out[i] = previous
+            else:
+                previous = ((length - 1) * previous + value) / length
+                out[i] = previous
+        return out
+
+    tr_values = []
     plus_dm, minus_dm = [], []
     for i, bar in enumerate(bars):
         if i == 0:
-            plus_dm.append(0.0)
-            minus_dm.append(0.0)
+            tr_values.append(None)
+            plus_dm.append(None)
+            minus_dm.append(None)
             continue
-        up = bar["high"] - bars[i - 1]["high"]
-        down = bars[i - 1]["low"] - bar["low"]
+        prev = bars[i - 1]
+        tr_values.append(max(
+            bar["high"] - bar["low"],
+            abs(bar["high"] - prev["close"]),
+            abs(bar["low"] - prev["close"]),
+        ))
+        up = bar["high"] - prev["high"]
+        down = prev["low"] - bar["low"]
         plus_dm.append(up if up > down and up > 0 else 0.0)
         minus_dm.append(down if down > up and down > 0 else 0.0)
-    tr_rma = rma(true_range(bars), length)
-    plus_rma, minus_rma = rma(plus_dm, length), rma(minus_dm, length)
-    plus_di, minus_di = [], []
-    dx = []
+
+    tr_rma = rma_skip_na(tr_values, di_length)
+    plus_rma = rma_skip_na(plus_dm, di_length)
+    minus_rma = rma_skip_na(minus_dm, di_length)
+    plus_di, minus_di, dx_ratio = [], [], []
+    last_plus = last_minus = None
     for tr, p, m in zip(tr_rma, plus_rma, minus_rma):
-        if tr is None or p is None or m is None:
-            plus_di.append(None); minus_di.append(None); dx.append(None)
-        else:
-            pd = 100.0 * p / tr if tr else 0.0
-            md = 100.0 * m / tr if tr else 0.0
-            plus_di.append(pd); minus_di.append(md)
-            dx.append(100.0 * abs(pd - md) / (pd + md) if pd + md else 0.0)
-    # Wilder ADX starts from the first full DX window.
-    valid = [x for x in dx if x is not None]
-    adx_valid = rma(valid, length)
-    adx, k = [None] * len(dx), 0
-    for i, value in enumerate(dx):
-        if value is not None:
-            adx[i] = adx_valid[k]
-            k += 1
+        if tr is None or p is None or m is None or tr == 0:
+            plus_di.append(last_plus)
+            minus_di.append(last_minus)
+            dx_ratio.append(None)
+            continue
+        pd, md = 100.0 * p / tr, 100.0 * m / tr
+        last_plus, last_minus = pd, md
+        plus_di.append(pd)
+        minus_di.append(md)
+        total = pd + md
+        dx_ratio.append(abs(pd - md) / total if total else None)
+
+    adx_rma = rma_skip_na(dx_ratio, adx_smoothing)
+    adx = [None if value is None else 100.0 * value for value in adx_rma]
     return plus_di, minus_di, adx
 
 
