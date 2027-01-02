@@ -132,3 +132,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - Entry signals and provisional entry watches are now gated by a shared entryRiskClear condition. Active pre-spike, confirmed spike, or confirmed bull/bear trap conditions suppress both directions of entry/watch; the risk state therefore takes priority over an entry.
 - This is a conservative risk filter and may suppress otherwise valid continuation entries during volatile conditions. It is a candidate behaviour change requiring replay calibration, not a proven accuracy improvement.
 - Static source review only. TradingView compile, realtime replay, alerts and measured performance remain unverified.
+
+
+## Direction-specific entry cooldown (2027-01-02)
+- Review found that the prior single shared entry cooldown meant a confirmed BUY could temporarily block a valid SELL reversal, and a SELL could block a BUY reversal.
+- Replaced the shared timer with independent BUY and SELL cooldown timers. Repeated signals in the same direction remain throttled by the configured cooldown, while an opposite-direction signal is no longer blocked solely by the previous direction's timer.
+- This may allow faster reversal recognition but does not prove the reversal is valid; all normal structure, momentum, HTF, data-quality and active-risk gates still apply.
+- Static source review only. TradingView compile, replay, alert behaviour and performance remain unverified.
