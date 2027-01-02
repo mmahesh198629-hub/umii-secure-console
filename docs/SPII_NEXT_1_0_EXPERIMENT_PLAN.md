@@ -153,3 +153,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - EMA20 pullbacks remain eligible under existing gates. A pullback extending to EMA50 now additionally requires ADX at least four points above the configured minimum and EMA20/EMA50 spread at least 1.25 times the configured compression threshold. BUY and SELL rules are symmetric.
 - This is a stricter filter for deeper pullbacks; it may reduce range-market false entries but can also miss legitimate slower trends. The multipliers are heuristic defaults and require replay calibration.
 - Static source checks only. TradingView compilation, chart replay, alert delivery and measured performance remain unverified.
+
+
+## SPIKE WATCH squeeze-state precision correction (2027-01-02)
+- Source review found the release trigger used `squeezeRecent[1]`, which means a squeeze occurred somewhere in the lookback window ending on the prior bar; it did not guarantee the immediately preceding bar itself was still squeezed.
+- Changed the transition condition to `squeezeNow[1]`: the prior bar must meet the active Bollinger-width squeeze threshold, and the current bar must leave that squeeze with width increasing. ATR expansion, rising ATR, building volume and the large-spike exclusion remain required.
+- This makes the code match the documented immediate squeeze-release definition and may reduce stale/late alerts. It may also miss releases after a brief pause; replay calibration is still required.
+- Static source review only. TradingView compilation, replay, alert delivery and measured performance remain unverified.
