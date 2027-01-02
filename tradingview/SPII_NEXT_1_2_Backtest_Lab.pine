@@ -240,13 +240,22 @@ btEnableShort = input.bool(true, "Enable SELL trades", group=groupBT)
 btExitOnOpposite = input.bool(true, "Close on opposite confirmed signal", group=groupBT)
 var float btEntryAtr = na
 
-if btEnableLong and buySignal and strategy.position_size <= 0
-    btEntryAtr := atr
-    strategy.entry("BUY", strategy.long)
-
-if btEnableShort and sellSignal and strategy.position_size >= 0
-    btEntryAtr := atr
-    strategy.entry("SELL", strategy.short)
+// Position transitions are deliberately one-step:
+// an opposite confirmed signal closes the open trade; a later signal may open the reverse.
+// This avoids issuing a reversal entry and a close for the same position on the same bar.
+if strategy.position_size > 0
+    if btExitOnOpposite and sellSignal
+        strategy.close("BUY", comment="Opposite SELL")
+else if strategy.position_size < 0
+    if btExitOnOpposite and buySignal
+        strategy.close("SELL", comment="Opposite BUY")
+else
+    if btEnableLong and buySignal
+        btEntryAtr := atr
+        strategy.entry("BUY", strategy.long)
+    else if btEnableShort and sellSignal
+        btEntryAtr := atr
+        strategy.entry("SELL", strategy.short)
 
 longStop = strategy.position_avg_price - nz(btEntryAtr, atr) * btStopAtr
 longTarget = strategy.position_avg_price + nz(btEntryAtr, atr) * btStopAtr * btRewardRisk
@@ -257,10 +266,6 @@ if strategy.position_size > 0
     strategy.exit("BUY SL/TP", from_entry="BUY", stop=longStop, limit=longTarget)
 if strategy.position_size < 0
     strategy.exit("SELL SL/TP", from_entry="SELL", stop=shortStop, limit=shortTarget)
-if btExitOnOpposite and strategy.position_size > 0 and sellSignal
-    strategy.close("BUY", comment="Opposite SELL")
-if btExitOnOpposite and strategy.position_size < 0 and buySignal
-    strategy.close("SELL", comment="Opposite BUY")
 
 plot(strategy.position_size > 0 ? longStop : strategy.position_size < 0 ? shortStop : na, "Simulated Stop", color=color.red, style=plot.style_linebr)
 plot(strategy.position_size > 0 ? longTarget : strategy.position_size < 0 ? shortTarget : na, "Simulated Target", color=color.green, style=plot.style_linebr)
