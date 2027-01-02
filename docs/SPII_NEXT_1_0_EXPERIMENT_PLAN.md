@@ -174,3 +174,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - Added a separate intrabar entry-watch risk gate that suppresses BUY?/SELL? whenever either provisional bull- or bear-trap watch is active. Confirmed BUY/SELL still use the confirmed-risk gate; confirmed traps remain handled at candle close.
 - This removes contradictory provisional prompts without making an unconfirmed trap cancel a later confirmed entry automatically. Both watch types may still repaint by design.
 - Static source check only. No TradingView compiler or chart replay is available in this environment, so compilation, alert behaviour and performance are not verified.
+
+
+## Prior-regime ignition correction (2027-01-02)
+- Whole-source audit found an edge case in the early ignition exception: it required the breakout candle itself to still be classified SIDEWAYS. A valid breakout can simultaneously lift ADX or EMA spread enough to make the current bar TRANSITION, disabling the exception precisely on the breakout candle.
+- The ignition test now checks whether the immediately preceding completed bar was SIDEWAYS (`sideways[1]`) while retaining current-bar breakout, volume, rising-ADX and directional-DI requirements. This permits a breakout candle to leave the range and still qualify for the early ignition trend gate.
+- This does not remove the remaining confirmation filters (momentum/RSI, HTF, ATR/VWAP options, quality, risk and cooldown). It remains a heuristic; it may still miss breakouts if the prior regime was not labelled SIDEWAYS or another gate rejects the setup.
+- Static logic review only; TradingView compilation and chart replay are still required. No performance result is inferred.
