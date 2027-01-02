@@ -1,5 +1,5 @@
 //@version=6
-indicator("SPII Next 1.0 — Independent Intelligence Prototype", shorttitle="SPII NEXT 1.0", overlay=true, max_labels_count=300)
+indicator("SPII Next 1.2 — Early Risk & Trend Intelligence", shorttitle="SPII NEXT 1.2", overlay=true, max_labels_count=300)
 // Independent chart-data prototype. It does not read private UMII/Supabase data.
 groupTrend = "Trend & structure"
 fastLen = input.int(20, "Fast EMA", minval=2, group=groupTrend)
@@ -28,7 +28,12 @@ useVwap = input.bool(false, "Use VWAP confirmation", group=groupQuality)
 groupRegime = "Regime & warnings"
 sideAdx = input.float(16.0, "Sideways ADX ceiling", minval=1, step=0.5, group=groupRegime)
 compressionPct = input.float(0.35, "EMA compression (% of price)", minval=0.01, step=0.05, group=groupRegime)
-spikeAtr = input.float(2.2, "Spike range / ATR", minval=1, step=0.1, group=groupRegime)
+spikeAtr = input.float(2.2, "Confirmed spike range / ATR", minval=1, step=0.1, group=groupRegime)
+preSpikeAtrRise = input.float(1.12, "Early ATR expansion ratio", minval=1.0, step=0.02, group=groupRegime)
+preSpikeVol = input.float(0.90, "Early volume build ratio", minval=0.1, step=0.05, group=groupRegime)
+squeezeLen = input.int(20, "Compression lookback", minval=5, group=groupRegime)
+trapWickPct = input.float(0.30, "Trap rejection wick ratio", minval=0.1, maxval=0.9, step=0.05, group=groupRegime)
+earlyTrapMode = input.bool(true, "Show realtime breakout-failure watch (may repaint)", group=groupRegime)
 groupMTF = "Higher timeframe confirmation"
 useMtf = input.bool(true, "Use closed higher-timeframe confirmation", group=groupMTF)
 showEma = input.bool(true, "Show EMAs", group="Display")
@@ -68,53 +73,72 @@ htfBull = biasB == 1 and biasA >= 0
 htfBear = biasB == -1 and biasA <= 0
 emaSpreadPct = close != 0 ? math.abs(emaFast - emaMid) / close * 100 : 0.0
 sideways = adx < sideAdx and emaSpreadPct < compressionPct
-upTrend = emaFast > emaMid and emaMid > emaSlow and close > emaFast and diPlus > diMinus and adx >= adxMin
-downTrend = emaFast < emaMid and emaMid < emaSlow and close < emaFast and diMinus > diPlus and adx >= adxMin
+upTrend = emaFast > emaMid and close > emaFast and diPlus > diMinus and (adx >= adxMin or adx > adx[1])
+downTrend = emaFast < emaMid and close < emaFast and diMinus > diPlus and (adx >= adxMin or adx > adx[1])
 priorHigh = ta.highest(high[1], breakLen)
 priorLow = ta.lowest(low[1], breakLen)
 bullBreak = close > priorHigh and close > open and bodyRatio >= minBody
 bearBreak = close < priorLow and close < open and bodyRatio >= minBody
-quality = volRatio >= volMin and not na(adx) and not na(atr)
+quality = not na(adx) and not na(atr) and volRatio > 0
 buyMomentum = rsi >= rsiBuyFloor and diPlus > diMinus
 sellMomentum = rsi <= rsiSellCeil and diMinus > diPlus
-mtfBuyOK = not useMtf or htfBull
-mtfSellOK = not useMtf or htfBear
-bullReclaim = low[1] <= emaFast[1] and close > emaFast and close > open
-bearReject = high[1] >= emaFast[1] and close < emaFast and close < open
-rawBuy = barstate.isconfirmed and not sideways and quality and buyMomentum and vwapBuyOK and atrBuyOK and mtfBuyOK and emaFast > emaMid and close > emaFast and diPlus > diMinus and adx >= adxMin and (bullBreak or bullReclaim)
-rawSell = barstate.isconfirmed and not sideways and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and emaFast < emaMid and close < emaFast and diMinus > diPlus and adx >= adxMin and (bearBreak or bearReject)
+// Major HTF may be neutral during early trend formation, but must not oppose local direction.
+mtfBuyOK = not useMtf or (biasB >= 0 and biasA >= 0)
+mtfSellOK = not useMtf or (biasB <= 0 and biasA <= 0)
+bullReclaim = low <= emaFast and close > emaFast and close > open
+bearReject = high >= emaFast and close < emaFast and close < open
+// Pullback continuation has a lighter volume threshold than a fresh range breakout.
+pullbackVolOK = volRatio >= math.max(0.75, volMin * 0.72)
+breakoutVolOK = volRatio >= volMin
+buyStructure = emaFast > emaMid and close > emaFast and diPlus > diMinus and (adx >= adxMin or adx > adx[1])
+sellStructure = emaFast < emaMid and close < emaFast and diMinus > diPlus and (adx >= adxMin or adx > adx[1])
+rawBuy = barstate.isconfirmed and not sideways and quality and buyMomentum and vwapBuyOK and atrBuyOK and mtfBuyOK and buyStructure and ((bullBreak and breakoutVolOK) or (bullReclaim and pullbackVolOK))
+rawSell = barstate.isconfirmed and not sideways and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and sellStructure and ((bearBreak and breakoutVolOK) or (bearReject and pullbackVolOK))
 var int lastSignalBar = na
 canSignal = na(lastSignalBar) or bar_index - lastSignalBar > cooldown
 buySignal = rawBuy and canSignal
 sellSignal = rawSell and canSignal
 if buySignal or sellSignal
     lastSignalBar := bar_index
+// Pre-spike risk: compression plus rising ATR and building participation, before a full-size impulse candle.
+atrBase = ta.sma(atr, squeezeLen)
+atrExpansion = atrBase > 0 ? atr / atrBase : 1.0
+recentRange = ta.sma(high - low, squeezeLen)
+rangeCompression = recentRange > 0 and barRange < recentRange * 0.80
+preSpikeRisk = (sideways or rangeCompression) and atrExpansion >= preSpikeAtrRise and volRatio >= preSpikeVol
 rangeSpike = barRange >= atr * spikeAtr
 volumeShock = volRatio >= volMin * 2
-spikeRisk = rangeSpike and volumeShock
+confirmedSpike = rangeSpike and volumeShock
 upperWick = high - math.max(open, close)
 lowerWick = math.min(open, close) - low
-bullTrapRaw = high > priorHigh and close < priorHigh and close < open and upperWick / barRange >= 0.35 and volRatio >= volMin
-bearTrapRaw = low < priorLow and close > priorLow and close > open and lowerWick / barRange >= 0.35 and volRatio >= volMin
-// Show warnings once per event, then enforce independent cooldowns to prevent chart clutter.
+bullTrapConfirmed = high > priorHigh and close < priorHigh and close < open and upperWick / barRange >= trapWickPct and volRatio >= volMin
+bearTrapConfirmed = low < priorLow and close > priorLow and close > open and lowerWick / barRange >= trapWickPct and volRatio >= volMin
+// Realtime WATCH is deliberately separate from confirmed trap: it can disappear before candle close.
+bullTrapWatch = earlyTrapMode and barstate.isrealtime and high > priorHigh and close < priorHigh and upperWick / barRange >= trapWickPct * 0.70
+bearTrapWatch = earlyTrapMode and barstate.isrealtime and low < priorLow and close > priorLow and lowerWick / barRange >= trapWickPct * 0.70
 sidewaysEvent = sideways and not sideways[1]
-spikeRawEvent = spikeRisk and not spikeRisk[1]
-bullTrapRawEvent = bullTrapRaw and not bullTrapRaw[1]
-bearTrapRawEvent = bearTrapRaw and not bearTrapRaw[1]
+preSpikeEvent = preSpikeRisk and not preSpikeRisk[1]
+spikeEvent = confirmedSpike and not confirmedSpike[1]
+bullTrapEvent = bullTrapConfirmed and not bullTrapConfirmed[1]
+bearTrapEvent = bearTrapConfirmed and not bearTrapConfirmed[1]
 var int lastSpikeWarning = na
 var int lastBullTrapWarning = na
 var int lastBearTrapWarning = na
-// Longer warning cooldowns on 1m charts reduce repeated historical labels.
-warningCooldown = chartSec <= 60 ? 30 : chartSec <= 300 ? 12 : 6
-trapCooldown = chartSec <= 60 ? 30 : chartSec <= 300 ? 12 : 6
-spikeEvent = spikeRawEvent and (na(lastSpikeWarning) or bar_index - lastSpikeWarning >= warningCooldown)
-bullTrapEvent = bullTrapRawEvent and (na(lastBullTrapWarning) or bar_index - lastBullTrapWarning >= trapCooldown)
-bearTrapEvent = bearTrapRawEvent and (na(lastBearTrapWarning) or bar_index - lastBearTrapWarning >= trapCooldown)
-if spikeEvent
+warningCooldown = chartSec <= 60 ? 15 : chartSec <= 300 ? 8 : 4
+trapCooldown = chartSec <= 60 ? 15 : chartSec <= 300 ? 8 : 4
+preSpikeCooldown = chartSec <= 60 ? 10 : chartSec <= 300 ? 5 : 3
+var int lastPreSpikeWarning = na
+preSpikeEventAllowed = preSpikeEvent and (na(lastPreSpikeWarning) or bar_index - lastPreSpikeWarning >= preSpikeCooldown)
+spikeEventAllowed = spikeEvent and (na(lastSpikeWarning) or bar_index - lastSpikeWarning >= warningCooldown)
+bullTrapEventAllowed = bullTrapEvent and (na(lastBullTrapWarning) or bar_index - lastBullTrapWarning >= trapCooldown)
+bearTrapEventAllowed = bearTrapEvent and (na(lastBearTrapWarning) or bar_index - lastBearTrapWarning >= trapCooldown)
+if preSpikeEventAllowed
+    lastPreSpikeWarning := bar_index
+if spikeEventAllowed
     lastSpikeWarning := bar_index
-if bullTrapEvent
+if bullTrapEventAllowed
     lastBullTrapWarning := bar_index
-if bearTrapEvent
+if bearTrapEventAllowed
     lastBearTrapWarning := bar_index
 plot(showEma ? emaFast : na, "EMA Fast", color=color.teal, linewidth=2)
 plot(showEma ? emaMid : na, "EMA Mid", color=color.orange, linewidth=2)
@@ -122,16 +146,16 @@ plot(showEma ? emaSlow : na, "EMA Slow", color=color.blue, linewidth=2)
 plotshape(buySignal, title="SPII NEXT BUY", text="BUY", style=shape.labelup, location=location.belowbar, color=color.lime, textcolor=color.black, size=size.small)
 plotshape(sellSignal, title="SPII NEXT SELL", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.red, textcolor=color.white, size=size.small)
 plotshape(showWarnings and sidewaysEvent and barstate.isconfirmed, title="SIDEWAYS", text="SIDEWAYS", style=shape.labeldown, location=location.top, color=color.yellow, textcolor=color.black, size=size.tiny)
-plotshape(showWarnings and spikeEvent and barstate.isconfirmed, title="SPIKE RISK", text="SPIKE RISK", style=shape.labeldown, location=location.abovebar, color=color.purple, textcolor=color.white, size=size.tiny)
-plotshape(showWarnings and bullTrapEvent and barstate.isconfirmed, title="BULL TRAP", text="BULL TRAP", style=shape.labeldown, location=location.abovebar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
-plotshape(showWarnings and bearTrapEvent and barstate.isconfirmed, title="BEAR TRAP", text="BEAR TRAP", style=shape.labelup, location=location.belowbar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and preSpikeEventAllowed and barstate.isconfirmed, title="SPIKE WATCH", text="SPIKE WATCH", style=shape.labeldown, location=location.abovebar, color=color.purple, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and bullTrapEventAllowed and barstate.isconfirmed, title="BULL TRAP", text="BULL TRAP", style=shape.labeldown, location=location.abovebar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
+plotshape(showWarnings and bearTrapEventAllowed and barstate.isconfirmed, title="BEAR TRAP", text="BEAR TRAP", style=shape.labelup, location=location.belowbar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
 var table panel = table.new(position.top_right, 2, 7, border_width=1)
 if barstate.islast and showDashboard
     regime = sideways ? "SIDEWAYS" : upTrend ? "UPTREND" : downTrend ? "DOWNTREND" : "TRANSITION"
-    decision = buySignal ? "BUY" : sellSignal ? "SELL" : spikeRisk or bullTrapRaw or bearTrapRaw ? "RISK — WAIT" : "NO TRADE"
+    decision = buySignal ? "BUY" : sellSignal ? "SELL" : preSpikeRisk or confirmedSpike or bullTrapConfirmed or bearTrapConfirmed ? "RISK — WAIT" : "NO TRADE"
     regimeColor = sideways ? color.orange : upTrend ? color.green : downTrend ? color.red : color.gray
     decisionColor = buySignal ? color.green : sellSignal ? color.red : color.gray
-    table.cell(panel, 0, 0, "SPII NEXT 1.1", bgcolor=color.black, text_color=color.white)
+    table.cell(panel, 0, 0, "SPII NEXT 1.2", bgcolor=color.black, text_color=color.white)
     table.cell(panel, 1, 0, "EXPERIMENT", bgcolor=color.black, text_color=color.yellow)
     table.cell(panel, 0, 1, "Regime", text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 1, 1, regime, text_color=color.white, bgcolor=regimeColor)
@@ -149,6 +173,11 @@ if barstate.islast and showDashboard
 alertcondition(buySignal, title="SPII NEXT BUY", message="SPII_NEXT_BUY")
 alertcondition(sellSignal, title="SPII NEXT SELL", message="SPII_NEXT_SELL")
 alertcondition(sidewaysEvent and barstate.isconfirmed, title="SPII NEXT SIDEWAYS", message="SPII_NEXT_SIDEWAYS")
-alertcondition(spikeEvent and barstate.isconfirmed, title="SPII NEXT SPIKE RISK", message="SPII_NEXT_SPIKE_RISK")
-alertcondition(bullTrapEvent and barstate.isconfirmed, title="SPII NEXT BULL TRAP", message="SPII_NEXT_BULL_TRAP")
-alertcondition(bearTrapEvent and barstate.isconfirmed, title="SPII NEXT BEAR TRAP", message="SPII_NEXT_BEAR_TRAP")
+alertcondition(preSpikeEventAllowed and barstate.isconfirmed, title="SPII NEXT SPIKE WATCH", message="SPII_NEXT_SPIKE_WATCH")
+alertcondition(spikeEventAllowed and barstate.isconfirmed, title="SPII NEXT CONFIRMED SPIKE", message="SPII_NEXT_CONFIRMED_SPIKE")
+alertcondition(bullTrapEventAllowed and barstate.isconfirmed, title="SPII NEXT BULL TRAP", message="SPII_NEXT_BULL_TRAP")
+alertcondition(bearTrapEventAllowed and barstate.isconfirmed, title="SPII NEXT BEAR TRAP", message="SPII_NEXT_BEAR_TRAP")
+
+// Realtime watch alerts may repaint before the active candle closes; confirmed trap alerts remain separate.
+alertcondition(bullTrapWatch, title="SPII NEXT BULL TRAP WATCH", message="SPII_NEXT_BULL_TRAP_WATCH")
+alertcondition(bearTrapWatch, title="SPII NEXT BEAR TRAP WATCH", message="SPII_NEXT_BEAR_TRAP_WATCH")
