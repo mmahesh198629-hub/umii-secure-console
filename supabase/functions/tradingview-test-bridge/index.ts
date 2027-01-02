@@ -44,16 +44,8 @@ Deno.serve(async (req: Request) => {
   }
 
   const supplied = typeof input.token === "string" ? input.token : "";
-  const a = new TextEncoder().encode(supplied);
-  const b = new TextEncoder().encode(expected);
-  if (a.length !== b.length || !crypto.subtle.timingSafeEqual) {
-    // Deno's WebCrypto does not expose timingSafeEqual; compare a digest instead.
-    const [ha, hb] = await Promise.all([sha256(supplied), sha256(expected)]);
-    if (ha !== hb) return reply(401, { ok: false, error: "UNAUTHORIZED" });
-  } else {
-    const [ha, hb] = await Promise.all([sha256(supplied), sha256(expected)]);
-    if (ha !== hb) return reply(401, { ok: false, error: "UNAUTHORIZED" });
-  }
+  const [ha, hb] = await Promise.all([sha256(supplied), sha256(expected)]);
+  if (ha !== hb) return reply(401, { ok: false, error: "UNAUTHORIZED" });
 
   const signal = String(input.signal || "").toUpperCase();
   const symbol = String(input.symbol || "").trim().toUpperCase();
