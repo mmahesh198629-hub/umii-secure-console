@@ -119,3 +119,9 @@ For SELL, change the event_id prefix and signal to SELL.
 - Replaced the broad “recent squeeze at any point in lookback” trigger with a squeeze-release transition: the prior bar must still meet the Bollinger-width squeeze threshold, while the current width expands versus the prior bar. ATR expansion, rising ATR and building volume remain additional gates.
 - This is a stricter transition heuristic, not a forecast. It may reduce late/repeated alerts but can miss gradual or abrupt volatility expansions; it requires chart replay calibration.
 - No performance claim is made. Pine compilation, replay and alert delivery remain unverified.
+
+
+## Intrabar entry-watch review (2027-01-02)
+- Confirmed BUY/SELL remain gated by barstate.isconfirmed. Provisional BUY?/SELL? are explicitly evaluated only while the realtime bar is unconfirmed, so they are not historical confirmed-entry markers.
+- The provisional markers are separate from confirmed entries and may disappear or reverse before candle close. Their alert frequency should be evaluated separately from confirmed bar-close alerts.
+- This source-level review did not establish non-repainting behaviour for the provisional watches; repainting is expected by design. Confirmed signals still require TradingView replay and alert verification.
