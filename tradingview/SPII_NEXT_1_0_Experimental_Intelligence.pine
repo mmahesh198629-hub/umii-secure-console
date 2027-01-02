@@ -22,8 +22,8 @@ stFactor = input.float(3.0, "Supertrend factor", minval=1, step=0.1, group=group
 utLen = input.int(10, "UT ATR length", minval=2, group=groupAtr)
 utKey = input.float(1.2, "UT ATR multiplier", minval=0.2, step=0.1, group=groupAtr)
 rsiLen = input.int(14, "RSI length", minval=2, group=groupQuality)
-rsiBuyFloor = input.float(52, "BUY RSI floor", minval=1, maxval=99, group=groupQuality)
-rsiSellCeil = input.float(48, "SELL RSI ceiling", minval=1, maxval=99, group=groupQuality)
+rsiBuyFloor = input.float(50, "BUY RSI floor", minval=1, maxval=99, group=groupQuality)
+rsiSellCeil = input.float(50, "SELL RSI ceiling", minval=1, maxval=99, group=groupQuality)
 useVwap = input.bool(false, "Use VWAP confirmation", group=groupQuality)
 groupRegime = "Regime & warnings"
 sideAdx = input.float(16.0, "Sideways ADX ceiling", minval=1, step=0.5, group=groupRegime)
@@ -80,13 +80,13 @@ priorLow = ta.lowest(low[1], breakLen)
 bullBreak = close > priorHigh and close > open and bodyRatio >= minBody
 bearBreak = close < priorLow and close < open and bodyRatio >= minBody
 quality = not na(adx) and not na(atr) and volRatio > 0
-buyMomentum = rsi >= rsiBuyFloor and diPlus > diMinus
-sellMomentum = rsi <= rsiSellCeil and diMinus > diPlus
+buyMomentum = rsi >= rsiBuyFloor and rsi >= rsi[1] and diPlus > diMinus
+sellMomentum = rsi <= rsiSellCeil and rsi <= rsi[1] and diMinus > diPlus
 // Major HTF may be neutral during early trend formation, but must not oppose local direction.
 mtfBuyOK = not useMtf or (biasB >= 0 and biasA >= 0)
 mtfSellOK = not useMtf or (biasB <= 0 and biasA <= 0)
-bullReclaim = low <= emaFast and close > emaFast and close > open
-bearReject = high >= emaFast and close < emaFast and close < open
+bullReclaim = low <= emaFast and close > emaFast and close > open and close >= close[1]
+bearReject = high >= emaFast and close < emaFast and close < open and close <= close[1]
 // Pullback continuation has a lighter volume threshold than a fresh range breakout.
 pullbackVolOK = volRatio >= math.max(0.75, volMin * 0.72)
 breakoutVolOK = volRatio >= volMin
