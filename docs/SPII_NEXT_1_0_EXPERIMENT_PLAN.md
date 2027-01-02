@@ -146,3 +146,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - BUY continuation now permits a pullback touch of EMA20 or EMA50, while still requiring a bullish close back above EMA20 and the existing trend, DI, momentum, volume, HTF, quality and risk gates. SELL is symmetric: a touch of EMA20 or EMA50, followed by a bearish close back below EMA20, with existing bearish gates intact.
 - This broadens pullback detection; it may also admit deeper/weaker pullbacks. It is a candidate adjustment, not a verified improvement. Test both trend continuation and reversal/chop cases in TradingView replay before accepting.
 - Static source checks only. TradingView compile, replay, alerts and measured win rate remain unverified.
+
+
+## Deep-pullback range filter (2027-01-02)
+- Follow-up review identified that allowing any EMA50 touch could broaden continuation entries into weak or compressed conditions that do not meet the general sideways detector's combined threshold.
+- EMA20 pullbacks remain eligible under existing gates. A pullback extending to EMA50 now additionally requires ADX at least four points above the configured minimum and EMA20/EMA50 spread at least 1.25 times the configured compression threshold. BUY and SELL rules are symmetric.
+- This is a stricter filter for deeper pullbacks; it may reduce range-market false entries but can also miss legitimate slower trends. The multipliers are heuristic defaults and require replay calibration.
+- Static source checks only. TradingView compilation, chart replay, alert delivery and measured performance remain unverified.
