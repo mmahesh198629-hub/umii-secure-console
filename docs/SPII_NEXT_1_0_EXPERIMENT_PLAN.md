@@ -85,3 +85,6 @@ For SELL, change the event_id prefix and signal to SELL.
 - Added separate realtime BULL/BEAR TRAP WATCH markers/alerts. These may repaint or disappear before candle close; confirmed trap labels/alerts remain close-confirmed and are not represented as early signals.
 - Reduced independent warning cooldowns to permit a new distinct event sooner while still limiting label clutter.
 - TradingView compile, realtime alert behaviour, chart replay, and strategy performance are not verified in this environment. No win-rate claim is made.
+
+- Follow-up tuning: default RSI gates relaxed to 50/50 and require RSI slope to agree with direction, rather than demanding an extreme RSI level. EMA20 pullback reclaim/rejection also requires close direction to agree with the prior close.
+- These changes are candidate refinements only; they must be evaluated for false positives and net expectancy before acceptance.
