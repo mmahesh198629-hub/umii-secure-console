@@ -99,8 +99,9 @@ breakoutVolOK = volRatio >= volMin
 buyStructure = emaFast > emaMid and close > emaFast and diPlus > diMinus and (adx >= adxMin or adx > adx[1])
 sellStructure = emaFast < emaMid and close < emaFast and diMinus > diPlus and (adx >= adxMin or adx > adx[1])
 // Early range escape can qualify before EMA20/50 fully separate, but needs directional DI, rising ADX and strong breakout volume.
-earlyBullIgnition = sideways and bullBreak and breakoutVolOK and adx > adx[1] and diPlus > diMinus
-earlyBearIgnition = sideways and bearBreak and breakoutVolOK and adx > adx[1] and diMinus > diPlus
+// Use the immediately prior regime so the breakout candle can exit SIDEWAYS without losing ignition eligibility.
+earlyBullIgnition = sideways[1] and bullBreak and breakoutVolOK and adx > adx[1] and diPlus > diMinus
+earlyBearIgnition = sideways[1] and bearBreak and breakoutVolOK and adx > adx[1] and diMinus > diPlus
 buyTrendGate = buyStructure or earlyBullIgnition
 sellTrendGate = sellStructure or earlyBearIgnition
 buyRegimeGate = not sideways or earlyBullIgnition
