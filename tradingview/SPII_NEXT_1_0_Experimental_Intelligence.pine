@@ -131,7 +131,7 @@ if barstate.islast and showDashboard
     decision = buySignal ? "BUY" : sellSignal ? "SELL" : spikeRisk or bullTrapRaw or bearTrapRaw ? "RISK — WAIT" : "NO TRADE"
     regimeColor = sideways ? color.orange : upTrend ? color.green : downTrend ? color.red : color.gray
     decisionColor = buySignal ? color.green : sellSignal ? color.red : color.gray
-    table.cell(panel, 0, 0, "SPII NEXT 1.0", bgcolor=color.black, text_color=color.white)
+    table.cell(panel, 0, 0, "SPII NEXT 1.1", bgcolor=color.black, text_color=color.white)
     table.cell(panel, 1, 0, "EXPERIMENT", bgcolor=color.black, text_color=color.yellow)
     table.cell(panel, 0, 1, "Regime", text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 1, 1, regime, text_color=color.white, bgcolor=regimeColor)
@@ -141,7 +141,7 @@ if barstate.islast and showDashboard
     table.cell(panel, 1, 3, htfA + "m " + (biasA == 1 ? "UP" : biasA == -1 ? "DOWN" : "FLAT") + " / " + htfB + "m " + (biasB == 1 ? "UP" : biasB == -1 ? "DOWN" : "FLAT"), text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 0, 4, "ADX / Vol", text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 1, 4, str.tostring(adx, "#.0") + " / " + str.tostring(volRatio, "#.00") + "x", text_color=color.white, bgcolor=color.gray)
-    sellChecks = (emaFast < emaMid and emaMid < emaSlow ? "EMA✓ " : "EMA× ") + (diMinus > diPlus ? "DI✓ " : "DI× ") + (adx >= adxMin ? "ADX✓ " : "ADX× ") + (volRatio >= volMin ? "VOL✓ " : "VOL× ") + (mtfSellOK ? "HTF✓" : "HTF×")
+    sellChecks = (emaFast < emaMid and close < emaFast ? "EMA✓ " : "EMA× ") + (diMinus > diPlus ? "DI✓ " : "DI× ") + (adx >= adxMin or adx > adx[1] ? "ADX✓ " : "ADX× ") + (volRatio >= volMin ? "VOL✓ " : "VOL× ") + (mtfSellOK ? "HTF✓" : "HTF×")
     table.cell(panel, 0, 5, "SELL checks", text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 1, 5, sellChecks, text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 0, 6, "RSI / ATR tools", text_color=color.white, bgcolor=color.gray)
