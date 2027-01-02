@@ -75,3 +75,13 @@ For SELL, change the event_id prefix and signal to SELL.
 - Code review found the initial 1.1 entry expressions still referenced the old full EMA20/50/200 trend booleans, so the intended earlier-entry relaxation was not actually active. Corrected BUY/SELL setup gates to use EMA20/50 direction, close relative to EMA20, directional DMI, and ADX at/above floor OR rising versus prior bar. EMA200 remains in the dashboard regime context, not a hard entry gate.
 - SELL diagnostic now mirrors the actual EMA20/50 + price + DI + ADX/volume/HTF requirements rather than incorrectly requiring EMA200 alignment.
 - This is a logic correction, not evidence of improved profitability. TradingView compilation, chart replay and backtest remain outstanding.
+
+## Version 1.2 engineering update (2027-01-02)
+- Reworked local trend continuation so a valid EMA20/50 + directional DI structure can qualify when ADX is at/above its floor OR rising, instead of requiring full EMA200 alignment.
+- Separated volume gates: breakout requires the configured stronger volume ratio; EMA20 pullback continuation uses a lower participation threshold to avoid suppressing all continuation entries.
+- Higher-timeframe bias now blocks only when the major or nearer completed HTF explicitly opposes the local direction; neutral HTF states no longer automatically block early trend development.
+- Added an early SPIKE WATCH based on compression/range contraction, ATR expansion relative to its recent average, and building volume. This is a risk-preparation heuristic, not a guaranteed prediction of a future spike.
+- Kept CONFIRMED SPIKE separate and based on realised range expansion plus abnormal volume.
+- Added separate realtime BULL/BEAR TRAP WATCH markers/alerts. These may repaint or disappear before candle close; confirmed trap labels/alerts remain close-confirmed and are not represented as early signals.
+- Reduced independent warning cooldowns to permit a new distinct event sooner while still limiting label clutter.
+- TradingView compile, realtime alert behaviour, chart replay, and strategy performance are not verified in this environment. No win-rate claim is made.
