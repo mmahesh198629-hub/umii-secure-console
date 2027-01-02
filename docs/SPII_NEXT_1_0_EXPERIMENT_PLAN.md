@@ -56,3 +56,17 @@ For SELL, change the event_id prefix and signal to SELL.
 - SPIKE RISK and trap warnings are edge-triggered and have independent cooldowns (8 bars for spike; 12 bars for each trap type).
 - Trap warning now requires a rejection wick of at least 35% of candle range and volume ratio at/above the configured minimum.
 - These are logic revisions only. TradingView compile, chart replay, alert delivery and performance are still unverified. No win-rate result is claimed.
+
+## Version 1.1 engineering update (2027-01-02)
+- Higher-timeframe bias now references the previous completed HTF candle with `[1]` and `lookahead_on` to avoid using a developing HTF candle.
+- Added RSI directional momentum checks; BUY and SELL thresholds are separate.
+- Added optional VWAP location confirmation (default OFF).
+- Added optional combined Supertrend + UT-style ATR trailing-state confirmation (default OFF). These are explicitly treated as one correlated ATR evidence family, not two independent votes.
+- Relaxed the entry trend gate from requiring full EMA20/50/200 alignment to EMA20/50 structure plus price and DMI/ADX, so early directional continuation can be evaluated. This may increase false signals and must be measured.
+- Added RSI / ATR tool status to the diagnostics panel.
+- Alert titles remain SPII NEXT BUY/SELL, but TradingView alerts are snapshots: after installing the revised script, the user must recreate alerts before new logic is used.
+
+## Verification status after 1.1 update
+- Source-level checks confirmed the presence of completed-HTF indexing, RSI, VWAP, Supertrend, UT-style stop, and separate SELL momentum logic.
+- No TradingView Pine compiler or authenticated chart replay was run here. Pine compile, runtime behaviour, alert delivery and performance remain unverified.
+- No measured win rate is claimed. The 95% goal remains aspirational; strategy backtest and out-of-sample validation are required.
