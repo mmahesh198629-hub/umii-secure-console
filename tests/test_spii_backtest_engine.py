@@ -12,8 +12,11 @@ def bar(o, h, l, c, t=0):
 
 
 class IndicatorPrimitiveTests(unittest.TestCase):
-    def test_ema_sma_seed_and_recurrence(self):
-        self.assertEqual(ema([1, 2, 3, 4], 3), [None, None, 2.0, 3.0])
+    def test_ema_matches_tradingview_first_value_seed(self):
+        self.assertEqual(ema([1, 2, 3, 4], 3), [1.0, 2.0, 3.0, 4.0])
+
+    def test_ema_is_available_from_first_bar(self):
+        self.assertEqual(ema([10, 20], 200), [10.0, 10.09950248756219])
 
     def test_rma_wilder_recurrence(self):
         self.assertEqual(rma([1, 2, 3, 4], 3), [None, None, 2.0, 8.0 / 3.0])
