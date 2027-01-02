@@ -16,13 +16,14 @@ def ema(values: Iterable[float], length: int) -> list[Optional[float]]:
     if length <= 0:
         raise ValueError("length must be positive")
     out: list[Optional[float]] = [None] * len(values)
-    if len(values) < length:
+    if not values:
         return out
-    seed = sum(values[:length]) / length
-    out[length - 1] = seed
+    # TradingView ta.ema seeds from the first non-na source value, then
+    # applies the recursive EMA formula on every subsequent bar.
     alpha = 2.0 / (length + 1.0)
-    prev = seed
-    for i in range(length, len(values)):
+    prev = values[0]
+    out[0] = prev
+    for i in range(1, len(values)):
         prev = alpha * values[i] + (1.0 - alpha) * prev
         out[i] = prev
     return out
