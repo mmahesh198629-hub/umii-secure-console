@@ -140,12 +140,14 @@ var int lastBuySignalBar = na
 var int lastSellSignalBar = na
 canBuySignal = na(lastBuySignalBar) or bar_index - lastBuySignalBar > cooldown
 canSellSignal = na(lastSellSignalBar) or bar_index - lastSellSignalBar > cooldown
-// Confirmed entries are evaluated only on candle close and only when no risk warning is active.
+// Confirmed entries are evaluated only on candle close and only when confirmed risk is clear.
 buySignal = barstate.isconfirmed and rawBuySetup and canBuySignal and entryRiskClear
 sellSignal = barstate.isconfirmed and rawSellSetup and canSellSignal and entryRiskClear
+// Intrabar trap watches are provisional risk too: suppress conflicting entry watches until they resolve.
+entryWatchRiskClear = entryRiskClear and not bullTrapWatch and not bearTrapWatch
 // Provisional watches are intrabar-only and use the matching direction's cooldown.
-buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canBuySignal and entryRiskClear
-sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSellSignal and entryRiskClear
+buySetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawBuySetup and canBuySignal and entryWatchRiskClear
+sellSetupWatch = barstate.isrealtime and not barstate.isconfirmed and rawSellSetup and canSellSignal and entryWatchRiskClear
 if buySignal
     lastBuySignalBar := bar_index
 if sellSignal
