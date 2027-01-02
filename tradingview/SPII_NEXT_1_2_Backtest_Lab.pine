@@ -238,17 +238,20 @@ btRewardRisk = input.float(2.0, "Reward / Risk", minval=0.5, step=0.1, group=gro
 btEnableLong = input.bool(true, "Enable BUY trades", group=groupBT)
 btEnableShort = input.bool(true, "Enable SELL trades", group=groupBT)
 btExitOnOpposite = input.bool(true, "Close on opposite confirmed signal", group=groupBT)
+var float btEntryAtr = na
 
 if btEnableLong and buySignal and strategy.position_size <= 0
+    btEntryAtr := atr
     strategy.entry("BUY", strategy.long)
 
 if btEnableShort and sellSignal and strategy.position_size >= 0
+    btEntryAtr := atr
     strategy.entry("SELL", strategy.short)
 
-longStop = strategy.position_avg_price - atr * btStopAtr
-longTarget = strategy.position_avg_price + atr * btStopAtr * btRewardRisk
-shortStop = strategy.position_avg_price + atr * btStopAtr
-shortTarget = strategy.position_avg_price - atr * btStopAtr * btRewardRisk
+longStop = strategy.position_avg_price - nz(btEntryAtr, atr) * btStopAtr
+longTarget = strategy.position_avg_price + nz(btEntryAtr, atr) * btStopAtr * btRewardRisk
+shortStop = strategy.position_avg_price + nz(btEntryAtr, atr) * btStopAtr
+shortTarget = strategy.position_avg_price - nz(btEntryAtr, atr) * btStopAtr * btRewardRisk
 
 if strategy.position_size > 0
     strategy.exit("BUY SL/TP", from_entry="BUY", stop=longStop, limit=longTarget)
