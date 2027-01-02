@@ -15,6 +15,16 @@ volMin = input.float(1.15, "Minimum volume ratio", minval=0.1, step=0.05, group=
 atrLen = input.int(14, "ATR length", minval=2, group=groupQuality)
 minBody = input.float(0.45, "Minimum candle body / range", minval=0.05, maxval=1, step=0.05, group=groupQuality)
 cooldown = input.int(8, "Signal cooldown bars", minval=0, group=groupQuality)
+groupAtr = "ATR trend confirmation (correlated tools)"
+useAtrTrend = input.bool(false, "Use combined Supertrend / UT-style confirmation", group=groupAtr)
+stLen = input.int(10, "Supertrend ATR length", minval=2, group=groupAtr)
+stFactor = input.float(3.0, "Supertrend factor", minval=1, step=0.1, group=groupAtr)
+utLen = input.int(10, "UT ATR length", minval=2, group=groupAtr)
+utKey = input.float(1.2, "UT ATR multiplier", minval=0.2, step=0.1, group=groupAtr)
+rsiLen = input.int(14, "RSI length", minval=2, group=groupQuality)
+rsiBuyFloor = input.float(52, "BUY RSI floor", minval=1, maxval=99, group=groupQuality)
+rsiSellCeil = input.float(48, "SELL RSI ceiling", minval=1, maxval=99, group=groupQuality)
+useVwap = input.bool(false, "Use VWAP confirmation", group=groupQuality)
 groupRegime = "Regime & warnings"
 sideAdx = input.float(16.0, "Sideways ADX ceiling", minval=1, step=0.5, group=groupRegime)
 compressionPct = input.float(0.35, "EMA compression (% of price)", minval=0.01, step=0.05, group=groupRegime)
@@ -29,6 +39,17 @@ emaMid = ta.ema(close, midLen)
 emaSlow = ta.ema(close, slowLen)
 [diPlus, diMinus, adx] = ta.dmi(diLen, adxSmooth)
 atr = ta.atr(atrLen)
+rsi = ta.rsi(close, rsiLen)
+vwapValue = ta.vwap(hlc3)
+[stLine, stDirection] = ta.supertrend(stFactor, stLen)
+utLoss = utKey * ta.atr(utLen)
+var float utStop = na
+utPrev = utStop[1]
+utStop := na(utPrev) ? close - utLoss : close > utPrev and close[1] > utPrev ? math.max(utPrev, close - utLoss) : close < utPrev and close[1] < utPrev ? math.min(utPrev, close + utLoss) : close > utPrev ? close - utLoss : close + utLoss
+atrBuyOK = not useAtrTrend or (close > stLine and close > utStop)
+atrSellOK = not useAtrTrend or (close < stLine and close < utStop)
+vwapBuyOK = not useVwap or na(vwapValue) or close >= vwapValue
+vwapSellOK = not useVwap or na(vwapValue) or close <= vwapValue
 volAvg = ta.sma(volume, volLen)
 volRatio = volAvg > 0 ? volume / volAvg : 0.0
 barRange = math.max(high - low, syminfo.mintick)
@@ -41,8 +62,8 @@ f_htfBias() =>
     e50 = ta.ema(close, midLen)
     e200 = ta.ema(close, slowLen)
     e20 > e50 and close > e20 and e50 > e200 ? 1 : e20 < e50 and close < e20 and e50 < e200 ? -1 : 0
-biasA = request.security(syminfo.tickerid, htfA, f_htfBias(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
-biasB = request.security(syminfo.tickerid, htfB, f_htfBias(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+biasA = request.security(syminfo.tickerid, htfA, f_htfBias()[1], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+biasB = request.security(syminfo.tickerid, htfB, f_htfBias()[1], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
 htfBull = biasB == 1 and biasA >= 0
 htfBear = biasB == -1 and biasA <= 0
 emaSpreadPct = close != 0 ? math.abs(emaFast - emaMid) / close * 100 : 0.0
@@ -54,12 +75,14 @@ priorLow = ta.lowest(low[1], breakLen)
 bullBreak = close > priorHigh and close > open and bodyRatio >= minBody
 bearBreak = close < priorLow and close < open and bodyRatio >= minBody
 quality = volRatio >= volMin and not na(adx) and not na(atr)
+buyMomentum = rsi >= rsiBuyFloor and diPlus > diMinus
+sellMomentum = rsi <= rsiSellCeil and diMinus > diPlus
 mtfBuyOK = not useMtf or htfBull
 mtfSellOK = not useMtf or htfBear
 bullReclaim = low[1] <= emaFast[1] and close > emaFast and close > open
 bearReject = high[1] >= emaFast[1] and close < emaFast and close < open
-rawBuy = barstate.isconfirmed and not sideways and quality and mtfBuyOK and upTrend and (bullBreak or bullReclaim)
-rawSell = barstate.isconfirmed and not sideways and quality and mtfSellOK and downTrend and (bearBreak or bearReject)
+rawBuy = barstate.isconfirmed and not sideways and quality and buyMomentum and vwapBuyOK and atrBuyOK and mtfBuyOK and emaFast > emaMid and close > emaFast and diPlus > diMinus and adx >= adxMin and (bullBreak or bullReclaim)
+rawSell = barstate.isconfirmed and not sideways and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and emaFast < emaMid and close < emaFast and diMinus > diPlus and adx >= adxMin and (bearBreak or bearReject)
 var int lastSignalBar = na
 canSignal = na(lastSignalBar) or bar_index - lastSignalBar > cooldown
 buySignal = rawBuy and canSignal
@@ -102,7 +125,7 @@ plotshape(showWarnings and sidewaysEvent and barstate.isconfirmed, title="SIDEWA
 plotshape(showWarnings and spikeEvent and barstate.isconfirmed, title="SPIKE RISK", text="SPIKE RISK", style=shape.labeldown, location=location.abovebar, color=color.purple, textcolor=color.white, size=size.tiny)
 plotshape(showWarnings and bullTrapEvent and barstate.isconfirmed, title="BULL TRAP", text="BULL TRAP", style=shape.labeldown, location=location.abovebar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
 plotshape(showWarnings and bearTrapEvent and barstate.isconfirmed, title="BEAR TRAP", text="BEAR TRAP", style=shape.labelup, location=location.belowbar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
-var table panel = table.new(position.top_right, 2, 6, border_width=1)
+var table panel = table.new(position.top_right, 2, 7, border_width=1)
 if barstate.islast and showDashboard
     regime = sideways ? "SIDEWAYS" : upTrend ? "UPTREND" : downTrend ? "DOWNTREND" : "TRANSITION"
     decision = buySignal ? "BUY" : sellSignal ? "SELL" : spikeRisk or bullTrapRaw or bearTrapRaw ? "RISK — WAIT" : "NO TRADE"
@@ -121,6 +144,8 @@ if barstate.islast and showDashboard
     sellChecks = (emaFast < emaMid and emaMid < emaSlow ? "EMA✓ " : "EMA× ") + (diMinus > diPlus ? "DI✓ " : "DI× ") + (adx >= adxMin ? "ADX✓ " : "ADX× ") + (volRatio >= volMin ? "VOL✓ " : "VOL× ") + (mtfSellOK ? "HTF✓" : "HTF×")
     table.cell(panel, 0, 5, "SELL checks", text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 1, 5, sellChecks, text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 0, 6, "RSI / ATR tools", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 6, str.tostring(rsi, "#.0") + " / " + (useAtrTrend ? (atrBuyOK ? "BUY✓" : atrSellOK ? "SELL✓" : "ATR×") : "OFF"), text_color=color.white, bgcolor=color.gray)
 alertcondition(buySignal, title="SPII NEXT BUY", message="SPII_NEXT_BUY")
 alertcondition(sellSignal, title="SPII NEXT SELL", message="SPII_NEXT_SELL")
 alertcondition(sidewaysEvent and barstate.isconfirmed, title="SPII NEXT SIDEWAYS", message="SPII_NEXT_SIDEWAYS")
