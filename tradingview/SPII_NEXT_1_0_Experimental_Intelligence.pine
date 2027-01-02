@@ -81,9 +81,12 @@ bearTrapRawEvent = bearTrapRaw and not bearTrapRaw[1]
 var int lastSpikeWarning = na
 var int lastBullTrapWarning = na
 var int lastBearTrapWarning = na
-spikeEvent = spikeRawEvent and (na(lastSpikeWarning) or bar_index - lastSpikeWarning >= 8)
-bullTrapEvent = bullTrapRawEvent and (na(lastBullTrapWarning) or bar_index - lastBullTrapWarning >= 12)
-bearTrapEvent = bearTrapRawEvent and (na(lastBearTrapWarning) or bar_index - lastBearTrapWarning >= 12)
+// Longer warning cooldowns on 1m charts reduce repeated historical labels.
+warningCooldown = chartSec <= 60 ? 30 : chartSec <= 300 ? 12 : 6
+trapCooldown = chartSec <= 60 ? 30 : chartSec <= 300 ? 12 : 6
+spikeEvent = spikeRawEvent and (na(lastSpikeWarning) or bar_index - lastSpikeWarning >= warningCooldown)
+bullTrapEvent = bullTrapRawEvent and (na(lastBullTrapWarning) or bar_index - lastBullTrapWarning >= trapCooldown)
+bearTrapEvent = bearTrapRawEvent and (na(lastBearTrapWarning) or bar_index - lastBearTrapWarning >= trapCooldown)
 if spikeEvent
     lastSpikeWarning := bar_index
 if bullTrapEvent
@@ -99,7 +102,7 @@ plotshape(showWarnings and sidewaysEvent and barstate.isconfirmed, title="SIDEWA
 plotshape(showWarnings and spikeEvent and barstate.isconfirmed, title="SPIKE RISK", text="SPIKE RISK", style=shape.labeldown, location=location.abovebar, color=color.purple, textcolor=color.white, size=size.tiny)
 plotshape(showWarnings and bullTrapEvent and barstate.isconfirmed, title="BULL TRAP", text="BULL TRAP", style=shape.labeldown, location=location.abovebar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
 plotshape(showWarnings and bearTrapEvent and barstate.isconfirmed, title="BEAR TRAP", text="BEAR TRAP", style=shape.labelup, location=location.belowbar, color=color.fuchsia, textcolor=color.white, size=size.tiny)
-var table panel = table.new(position.top_right, 2, 5, border_width=1)
+var table panel = table.new(position.top_right, 2, 6, border_width=1)
 if barstate.islast and showDashboard
     regime = sideways ? "SIDEWAYS" : upTrend ? "UPTREND" : downTrend ? "DOWNTREND" : "TRANSITION"
     decision = buySignal ? "BUY" : sellSignal ? "SELL" : spikeRisk or bullTrapRaw or bearTrapRaw ? "RISK — WAIT" : "NO TRADE"
@@ -115,6 +118,9 @@ if barstate.islast and showDashboard
     table.cell(panel, 1, 3, htfA + "m " + (biasA == 1 ? "UP" : biasA == -1 ? "DOWN" : "FLAT") + " / " + htfB + "m " + (biasB == 1 ? "UP" : biasB == -1 ? "DOWN" : "FLAT"), text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 0, 4, "ADX / Vol", text_color=color.white, bgcolor=color.gray)
     table.cell(panel, 1, 4, str.tostring(adx, "#.0") + " / " + str.tostring(volRatio, "#.00") + "x", text_color=color.white, bgcolor=color.gray)
+    sellChecks = (emaFast < emaMid and emaMid < emaSlow ? "EMA✓ " : "EMA× ") + (diMinus > diPlus ? "DI✓ " : "DI× ") + (adx >= adxMin ? "ADX✓ " : "ADX× ") + (volRatio >= volMin ? "VOL✓ " : "VOL× ") + (mtfSellOK ? "HTF✓" : "HTF×")
+    table.cell(panel, 0, 5, "SELL checks", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 5, sellChecks, text_color=color.white, bgcolor=color.gray)
 alertcondition(buySignal, title="SPII NEXT BUY", message="SPII_NEXT_BUY")
 alertcondition(sellSignal, title="SPII NEXT SELL", message="SPII_NEXT_SELL")
 alertcondition(sidewaysEvent and barstate.isconfirmed, title="SPII NEXT SIDEWAYS", message="SPII_NEXT_SIDEWAYS")
