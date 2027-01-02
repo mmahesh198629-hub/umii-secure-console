@@ -139,3 +139,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - Replaced the shared timer with independent BUY and SELL cooldown timers. Repeated signals in the same direction remain throttled by the configured cooldown, while an opposite-direction signal is no longer blocked solely by the previous direction's timer.
 - This may allow faster reversal recognition but does not prove the reversal is valid; all normal structure, momentum, HTF, data-quality and active-risk gates still apply.
 - Static source review only. TradingView compile, replay, alert behaviour and performance remain unverified.
+
+
+## Major-trend continuation pullback coverage review (2027-01-02)
+- The prior continuation setup required the pullback wick to touch EMA20 only. In a sustained trend, a controlled pullback can reach EMA50 and reject/reclaim without touching EMA20, so that specific continuation opportunity could be missed.
+- BUY continuation now permits a pullback touch of EMA20 or EMA50, while still requiring a bullish close back above EMA20 and the existing trend, DI, momentum, volume, HTF, quality and risk gates. SELL is symmetric: a touch of EMA20 or EMA50, followed by a bearish close back below EMA20, with existing bearish gates intact.
+- This broadens pullback detection; it may also admit deeper/weaker pullbacks. It is a candidate adjustment, not a verified improvement. Test both trend continuation and reversal/chop cases in TradingView replay before accepting.
+- Static source checks only. TradingView compile, replay, alerts and measured win rate remain unverified.
