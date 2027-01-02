@@ -125,3 +125,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - Confirmed BUY/SELL remain gated by barstate.isconfirmed. Provisional BUY?/SELL? are explicitly evaluated only while the realtime bar is unconfirmed, so they are not historical confirmed-entry markers.
 - The provisional markers are separate from confirmed entries and may disappear or reverse before candle close. Their alert frequency should be evaluated separately from confirmed bar-close alerts.
 - This source-level review did not establish non-repainting behaviour for the provisional watches; repainting is expected by design. Confirmed signals still require TradingView replay and alert verification.
+
+
+## Entry-versus-risk priority correction (2027-01-02)
+- Source review found that the dashboard could show BUY/SELL on a candle that also met a confirmed trap, confirmed spike, or pre-spike risk condition, because entry decisions were evaluated with priority over the risk text.
+- Entry signals and provisional entry watches are now gated by a shared entryRiskClear condition. Active pre-spike, confirmed spike, or confirmed bull/bear trap conditions suppress both directions of entry/watch; the risk state therefore takes priority over an entry.
+- This is a conservative risk filter and may suppress otherwise valid continuation entries during volatile conditions. It is a candidate behaviour change requiring replay calibration, not a proven accuracy improvement.
+- Static source review only. TradingView compile, realtime replay, alerts and measured performance remain unverified.
