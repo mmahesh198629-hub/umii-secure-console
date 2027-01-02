@@ -160,3 +160,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - Changed the transition condition to `squeezeNow[1]`: the prior bar must meet the active Bollinger-width squeeze threshold, and the current bar must leave that squeeze with width increasing. ATR expansion, rising ATR, building volume and the large-spike exclusion remain required.
 - This makes the code match the documented immediate squeeze-release definition and may reduce stale/late alerts. It may also miss releases after a brief pause; replay calibration is still required.
 - Static source review only. TradingView compilation, replay, alert delivery and measured performance remain unverified.
+
+
+## SIDEWAYS-to-trend ignition gate review (2027-01-02)
+- Review found that a genuine range breakout could be blocked by two gates at once: the chart still classified as SIDEWAYS, and the fast/medium EMA trend structure had not yet separated. This can delay the first entry until after part of the move.
+- Added a narrowly scoped early ignition exception for both directions. While SIDEWAYS, a breakout may pass the regime and trend-structure gates only when the prior range is broken on candle close, breakout volume meets the existing threshold, ADX is rising, and DI agrees with breakout direction. All other quality, RSI momentum, VWAP/ATR, HTF, risk and cooldown gates remain active.
+- This may admit earlier range escapes but can also accept failed breakouts; existing trap/risk checks and replay validation remain essential. It is not a prediction before close: confirmed entries still require bar close, while provisional watches may repaint intrabar.
+- Static source checks only. TradingView compile, replay, alert delivery and measured performance remain unverified.
