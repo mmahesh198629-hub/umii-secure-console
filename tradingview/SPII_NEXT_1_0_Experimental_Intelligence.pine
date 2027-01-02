@@ -111,7 +111,7 @@ atrBase = ta.sma(atr[1], squeezeLen)
 atrExpansion = atrBase > 0 ? atr / atrBase : 1.0
 atrTurningUp = atr > atr[1] and atr[1] >= atr[2]
 volumeBuilding = volRatio >= preSpikeVol and volume > volume[1]
-preSpikeRisk = squeezeRecent and atrTurningUp and volumeBuilding and not (barRange >= atr * spikeAtr)
+preSpikeRisk = squeezeRecent and atrExpansion >= preSpikeAtrRise and atrTurningUp and volumeBuilding and not (barRange >= atr * spikeAtr)
 rangeSpike = barRange >= atr * spikeAtr
 volumeShock = volRatio >= volMin * 2
 confirmedSpike = rangeSpike and volumeShock
