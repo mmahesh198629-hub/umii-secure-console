@@ -107,3 +107,9 @@ For SELL, change the event_id prefix and signal to SELL.
 - Realtime TRAP WATCH is now suppressed when the corresponding confirmed trap condition is already true, preventing a provisional and confirmed trap label from appearing together on the same bar.
 - Corrected stale documentation for the higher-timeframe request method and timeframe-dependent warning cooldowns.
 - This is a display/documentation consistency fix only. Pine compilation, realtime replay, alert delivery and performance remain unverified.
+
+
+## Timeframe guard correction (2027-01-02)
+- HTF confirmation is explicitly supported only on the intended 1m, 5m and 15m chart intervals. On chart intervals above 15m, the HTF direction gate is bypassed rather than accidentally treating 60m/240m as higher timeframes when they are lower than the chart.
+- The dashboard reports HTF as unavailable above 15m. This does not change the intended 1m/5m/15m mapping.
+- Static source checks only; TradingView compilation and replay remain pending.
