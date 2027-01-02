@@ -167,3 +167,10 @@ For SELL, change the event_id prefix and signal to SELL.
 - Added a narrowly scoped early ignition exception for both directions. While SIDEWAYS, a breakout may pass the regime and trend-structure gates only when the prior range is broken on candle close, breakout volume meets the existing threshold, ADX is rising, and DI agrees with breakout direction. All other quality, RSI momentum, VWAP/ATR, HTF, risk and cooldown gates remain active.
 - This may admit earlier range escapes but can also accept failed breakouts; existing trap/risk checks and replay validation remain essential. It is not a prediction before close: confirmed entries still require bar close, while provisional watches may repaint intrabar.
 - Static source checks only. TradingView compile, replay, alert delivery and measured performance remain unverified.
+
+
+## Provisional trap/entry conflict filter (2027-01-02)
+- Audit found realtime TRAP WATCH markers were not included in the provisional entry-watch suppression gate. A developing EMA reclaim/rejection setup could therefore show BUY?/SELL? at the same time as a provisional trap warning.
+- Added a separate intrabar entry-watch risk gate that suppresses BUY?/SELL? whenever either provisional bull- or bear-trap watch is active. Confirmed BUY/SELL still use the confirmed-risk gate; confirmed traps remain handled at candle close.
+- This removes contradictory provisional prompts without making an unconfirmed trap cancel a later confirmed entry automatically. Both watch types may still repaint by design.
+- Static source check only. No TradingView compiler or chart replay is available in this environment, so compilation, alert behaviour and performance are not verified.
