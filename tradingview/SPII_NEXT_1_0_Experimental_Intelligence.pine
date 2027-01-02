@@ -87,9 +87,12 @@ sellMomentum = rsi <= rsiSellCeil and rsi <= rsi[1] and diMinus > diPlus
 // Major HTF may be neutral during early trend formation, but must not oppose local direction.
 mtfBuyOK = not useMtf or not mtfSupported or (biasB >= 0 and biasA >= 0)
 mtfSellOK = not useMtf or not mtfSupported or (biasB <= 0 and biasA <= 0)
-// Continuation pullbacks may test either the fast or mid EMA, but must reclaim/reject the fast EMA on close.
-bullReclaim = (low <= emaFast or low <= emaMid) and close > emaFast and close > open and close >= close[1]
-bearReject = (high >= emaFast or high >= emaMid) and close < emaFast and close < open and close <= close[1]
+// EMA50-depth pullbacks require stronger trend separation to reduce weak-range entries.
+deepBullPullbackOK = low > emaMid or (adx >= adxMin + 4 and emaSpreadPct >= compressionPct * 1.25)
+deepBearPullbackOK = high < emaMid or (adx >= adxMin + 4 and emaSpreadPct >= compressionPct * 1.25)
+// Continuation pullbacks may test either EMA20 or EMA50, then reclaim/reject EMA20 on close.
+bullReclaim = (low <= emaFast or low <= emaMid) and deepBullPullbackOK and close > emaFast and close > open and close >= close[1]
+bearReject = (high >= emaFast or high >= emaMid) and deepBearPullbackOK and close < emaFast and close < open and close <= close[1]
 // Pullback continuation has a lighter volume threshold than a fresh range breakout.
 pullbackVolOK = volRatio >= math.max(0.75, volMin * 0.72)
 breakoutVolOK = volRatio >= volMin
