@@ -123,8 +123,8 @@ lowerWick = math.min(open, close) - low
 bullTrapConfirmed = high > priorHigh and close < priorHigh and close < open and upperWick / barRange >= trapWickPct and volRatio >= volMin
 bearTrapConfirmed = low < priorLow and close > priorLow and close > open and lowerWick / barRange >= trapWickPct and volRatio >= volMin
 // Realtime WATCH is deliberately separate from confirmed trap: it can disappear before candle close.
-bullTrapWatch = earlyTrapMode and barstate.isrealtime and high > priorHigh and close < priorHigh and upperWick / barRange >= trapWickPct * 0.70
-bearTrapWatch = earlyTrapMode and barstate.isrealtime and low < priorLow and close > priorLow and lowerWick / barRange >= trapWickPct * 0.70
+bullTrapWatch = earlyTrapMode and barstate.isrealtime and not bullTrapConfirmed and high > priorHigh and close < priorHigh and upperWick / barRange >= trapWickPct * 0.70
+bearTrapWatch = earlyTrapMode and barstate.isrealtime and not bearTrapConfirmed and low < priorLow and close > priorLow and lowerWick / barRange >= trapWickPct * 0.70
 sidewaysEvent = sideways and not sideways[1]
 preSpikeEvent = preSpikeRisk and not preSpikeRisk[1]
 spikeEvent = confirmedSpike and not confirmedSpike[1]
