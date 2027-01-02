@@ -98,8 +98,15 @@ pullbackVolOK = volRatio >= math.max(0.75, volMin * 0.72)
 breakoutVolOK = volRatio >= volMin
 buyStructure = emaFast > emaMid and close > emaFast and diPlus > diMinus and (adx >= adxMin or adx > adx[1])
 sellStructure = emaFast < emaMid and close < emaFast and diMinus > diPlus and (adx >= adxMin or adx > adx[1])
-rawBuySetup = not sideways and quality and buyMomentum and vwapBuyOK and atrBuyOK and mtfBuyOK and buyStructure and ((bullBreak and breakoutVolOK) or (bullReclaim and pullbackVolOK))
-rawSellSetup = not sideways and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and sellStructure and ((bearBreak and breakoutVolOK) or (bearReject and pullbackVolOK))
+// Early range escape can qualify before EMA20/50 fully separate, but needs directional DI, rising ADX and strong breakout volume.
+earlyBullIgnition = sideways and bullBreak and breakoutVolOK and adx > adx[1] and diPlus > diMinus
+earlyBearIgnition = sideways and bearBreak and breakoutVolOK and adx > adx[1] and diMinus > diPlus
+buyTrendGate = buyStructure or earlyBullIgnition
+sellTrendGate = sellStructure or earlyBearIgnition
+buyRegimeGate = not sideways or earlyBullIgnition
+sellRegimeGate = not sideways or earlyBearIgnition
+rawBuySetup = buyRegimeGate and quality and buyMomentum and vwapBuyOK and atrBuyOK and mtfBuyOK and buyTrendGate and ((bullBreak and breakoutVolOK) or (bullReclaim and pullbackVolOK))
+rawSellSetup = sellRegimeGate and quality and sellMomentum and vwapSellOK and atrSellOK and mtfSellOK and sellTrendGate and ((bearBreak and breakoutVolOK) or (bearReject and pullbackVolOK))
 // Early expansion watch: a recent Bollinger-width squeeze followed by rising ATR and participation.
 bbBasis = ta.sma(close, squeezeLen)
 bbDev = ta.stdev(close, squeezeLen) * 2.0
