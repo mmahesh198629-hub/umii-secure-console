@@ -1,7 +1,7 @@
 import unittest
 
 from spii_backtest_engine import (
-    Position, atr, confirmed_pivots, ema, last_closed_htf_index,
+    Position, atr, confirmed_pivots, dmi_adx, ema, last_closed_htf_index,
     resolve_barrier, round_trip_net_return, rma,
 )
 
@@ -45,6 +45,29 @@ class IndicatorPrimitiveTests(unittest.TestCase):
     def test_target_exit_when_stop_not_hit(self):
         p = Position("short", 0, 100, 105, 90)
         self.assertEqual(resolve_barrier(p, bar(100, 103, 88, 92)), (90, "target"))
+
+
+    def test_dmi_first_valid_di_and_adx_match_pine_warmup(self):
+        bars = [
+            bar(100 + i, 102 + i, 99 + i, 101 + i, i)
+            for i in range(40)
+        ]
+        plus, minus, adx = dmi_adx(bars, 14, 14)
+        self.assertIsNone(plus[13])
+        self.assertIsNotNone(plus[14])
+        self.assertIsNone(adx[26])
+        self.assertIsNotNone(adx[27])
+        self.assertAlmostEqual(adx[27], 100.0, places=8)
+
+    def test_dmi_first_bar_is_missing_not_zero_seed(self):
+        bars = [
+            bar(100 + i, 102 + i, 99 + i, 101 + i, i)
+            for i in range(32)
+        ]
+        plus, minus, adx = dmi_adx(bars, 14, 14)
+        self.assertIsNone(plus[0])
+        self.assertIsNone(minus[0])
+        self.assertIsNone(adx[0])
 
     def test_round_trip_cost_reduces_return(self):
         self.assertLess(round_trip_net_return(100, 110, "long", 10),
